@@ -71,7 +71,8 @@
   // テスト環境（docs/テスト環境.md）。別の Worker `company-management-system-staging` として、`staging` ブランチから出す
   // （Deploy command: npm run deploy:staging。`--env staging` では切り替わらない =
   // Vite の Cloudflare プラグインがビルドのときに環境を決めるため）。本番の Worker 名・URL・D1 は変えない。
-  // 数値は本番と同じマート（読み取りだけ）、保存先（D1）は別。ログインは本番と同じ（Secret が無い間は 503）。
+  // 数値はテスト用マート（bq-hgt.dwh.cms_stg_*。MART_ENV=staging。2026-11-30〜。docs/リリースフロー.md）を読み、BigQuery への書き込み（スカウト未利用の MERGE）はしない。
+  // AI 機能の表（cms_ai_*）は本番と同じ表を読む。保存先（D1）は別。ログインは本番と同じ（Secret が無い間は 503）。
   // vars と d1_databases は env へ引き継がれないので、ここに全部書く。
   // D1 は database_id を書かずに置く: 初回のデプロイで wrangler が作って結び付ける。作られなかったときは、
   // ダッシュボードで作って database_id をここに書く（docs/テスト環境.md「うまくいかないとき」）
@@ -82,7 +83,8 @@
         "BQ_PROJECT": "bq-hgt",
         "BQ_LOCATION": "asia-northeast1",
         "BQ_MOCK": "0",
-        "CACHE_TTL_SEC": "0",
+        // テスト用マートは手動で作り直すので、応答のキャッシュは短くする
+        "CACHE_TTL_SEC": "300",
         "ALLOWED_EMAIL_DOMAINS": "daijob.com,athuman.com",
         "OWNER_SOURCE": "sales_staff",
         "BENCH_MIN_N": "5",
@@ -94,7 +96,9 @@
         // 使えるのは「条件を指定」「求人 ID」の 2 つ。会員 ID から作る機能は閉じたまま
         "AI_ENABLED": "1",
         "AI_SCOUT_MEMBER": "0",
-        "APP_ENV": "staging"
+        "APP_ENV": "staging",
+        // テスト用マート（cms_stg_*）を読む。画面だけの変更を本番のマートで確かめたいときは "prod" にする
+        "MART_ENV": "staging"
       },
   // 週次の検証・チューニングの cron（"triggers": { "crons": ["0 20 * * 0"] }）は、AI 機能の停止に合わせて外してある（2026-11-27。再開するときに戻す）
       "d1_databases": [{ "binding": "CMS_DB", "database_name": "company-management-system-staging", "migrations_dir": "d1/migrations" }]

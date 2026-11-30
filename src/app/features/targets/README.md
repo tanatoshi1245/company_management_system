@@ -28,6 +28,7 @@ status: active
 
 ## 編集するときの入口
 TargetsListPage.tsx / TargetFormPage.tsx → targetsModel.ts（グリッドの状態・差分・コピー・既定値の適用）→ components/（MonthGridForm, TargetProgressBar, ChangeHistory, CompanySettingsForm, BulkDefaultsDialog）。
+画面の文言（日本語 / 英語）は `locale.ts`（`t()`。ja と en を同じキーで。決まりは `src/app/i18n/README.md`）。目標の項目名は `src/shared/schema/targets.ts` の `targetMetricLabel` / `stageTargetLabel`（定数 `TARGET_METRIC_LABEL` などは日本語のまま。Worker とテストが使う）、グリッドの行名は `targetsModel.ts` の `gridRowLabel`。
 検証スキーマは `src/shared/schema/targets.ts` / `settings.ts`（Worker と共用。未知のキーは 400）。Worker 側は `routes/targets.ts` / `routes/settings.ts` → `d1/*Repo.ts`。
 
 ## 書き込みの規則（Worker で強制）
@@ -37,4 +38,4 @@ TargetsListPage.tsx / TargetFormPage.tsx → targetsModel.ts（グリッドの�
 - コピー・一括既定値は目標の無い (企業, 月) だけに作る
 
 ## テスト
-tests/app/targets.test.tsx, tests/worker/targets.test.ts
+tests/app/targets.test.tsx, tests/app/pages.i18n.test.tsx（英語表示）, tests/worker/targets.test.ts

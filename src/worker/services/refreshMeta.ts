@@ -19,7 +19,7 @@ const META_TTL_SEC = 300;
 /** cms_refresh_log から当日のマート更新状況を得る（300 秒キャッシュ）。ログが無ければ unknown（今日の日付を版にする） */
 export async function getRefreshMeta(client: BqClient, now: Date = new Date(), ctx?: { waitUntil(p: Promise<unknown>): void }, refresh = false): Promise<RefreshMeta> {
   const today = todayJst(now);
-  const key = await cacheKey('refresh-meta', { today, mock: client.mock, v: DATA_VERSION });
+  const key = await cacheKey('refresh-meta', { today, mock: client.mock, mart: client.martEnv, v: DATA_VERSION });
   if (!refresh) {
     const hit = await cacheGet<RefreshMeta>(key);
     if (hit) return hit;

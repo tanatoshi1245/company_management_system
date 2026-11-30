@@ -95,12 +95,12 @@ export function mockJobMonthlyRows(id: string, today = todayJst()): Row[] {
       leftV -= v;
       leftA -= a;
       if (v === 0 && a === 0) return;
-      const row: Row = { month_ym: ym, account_type: j.a, job_key: String(j.k), job_title: j.title, is_direct: false, publish_from: j.s, publish_to: j.e, job_views: v, applications: a, hires_from_application: a > 3 && rand() < 0.2 ? 1 : 0, job_japanese_level: j.cond.japanese, job_english_level: j.cond.english, job_occupation: j.cond.occupation, job_location: j.cond.location, job_salary_band: j.cond.salary, hotjob_from: j.hot?.from ?? null, hotjob_to: j.hot?.to ?? null, hotjob_last_seen: j.hot?.lastSeen ?? null, hotjob_start_unknown: j.hot ? j.hot.startUnknown : null };
+      const row: Row = { month_ym: ym, account_type: j.a, job_key: String(j.k), job_title: j.title, is_direct: false, publish_from: j.s, publish_to: j.e, job_views: v, applications: a, hires_from_application: a > 3 && rand() < 0.2 ? 1 : 0, job_japanese_level: j.cond.japanese, job_english_level: j.cond.english, job_occupation: j.cond.occupation, job_location: j.cond.location, job_salary_band: j.cond.salary, hotjob_from: j.hot?.from ?? null, hotjob_to: j.hot?.to ?? null, hotjob_last_seen: j.hot?.lastSeen ?? null, hotjob_start_unknown: j.hot ? j.hot.startUnknown : null, job_updated_on: addDays(j.s, 3 + (j.k % 20)) > today ? j.s : addDays(j.s, 3 + (j.k % 20)), is_published_now: j.e === null };
       JOB_ST_KEYS.forEach((k, idx) => (row[k] = Math.round(a * [0.15, 0.1, 0.05, 0.02, 0.03, 0.05][idx])));
       out.push(row);
     });
     if (direct > 0) {
-      const row: Row = { month_ym: ym, account_type: jobs[0]?.a ?? c.type, job_key: '(direct)', job_title: '企業への直接応募', is_direct: true, publish_from: null, publish_to: null, job_views: 0, applications: direct, hires_from_application: 0, job_japanese_level: null, job_english_level: null, job_occupation: null, job_location: null, job_salary_band: null, hotjob_from: null, hotjob_to: null, hotjob_last_seen: null, hotjob_start_unknown: null };
+      const row: Row = { month_ym: ym, account_type: jobs[0]?.a ?? c.type, job_key: '(direct)', job_title: '企業への直接応募', is_direct: true, publish_from: null, publish_to: null, job_views: 0, applications: direct, hires_from_application: 0, job_japanese_level: null, job_english_level: null, job_occupation: null, job_location: null, job_salary_band: null, hotjob_from: null, hotjob_to: null, hotjob_last_seen: null, hotjob_start_unknown: null, job_updated_on: null, is_published_now: false };
       JOB_ST_KEYS.forEach((k) => (row[k] = 0));
       out.push(row);
     }
@@ -125,7 +125,7 @@ export function mockCompanyJobs(id: string, fromYmd: string, toYmd: string, acco
   for (const [job_key, rs] of by) {
     const first = rs[0];
     const open = rs.some((r) => r.publish_from !== null && r.publish_to === null);
-    out.push({ job_key, job_title: first.job_title, account_type: first.account_type, is_direct: first.is_direct, publish_from: first.publish_from, publish_to: open ? null : first.publish_to, job_japanese_level: first.job_japanese_level, job_english_level: first.job_english_level, job_occupation: first.job_occupation, job_location: first.job_location, job_salary_band: first.job_salary_band, hotjob_from: first.hotjob_from, hotjob_to: first.hotjob_to, hotjob_last_seen: first.hotjob_last_seen, hotjob_start_unknown: first.hotjob_start_unknown, ...sumRows(rs, ['job_views', 'applications', 'hires_from_application', ...JOB_ST_KEYS]) });
+    out.push({ job_key, job_title: first.job_title, account_type: first.account_type, is_direct: first.is_direct, publish_from: first.publish_from, publish_to: open ? null : first.publish_to, job_japanese_level: first.job_japanese_level, job_english_level: first.job_english_level, job_occupation: first.job_occupation, job_location: first.job_location, job_salary_band: first.job_salary_band, hotjob_from: first.hotjob_from, hotjob_to: first.hotjob_to, hotjob_last_seen: first.hotjob_last_seen, hotjob_start_unknown: first.hotjob_start_unknown, job_updated_on: first.job_updated_on, is_published_now: first.is_published_now, ...sumRows(rs, ['job_views', 'applications', 'hires_from_application', ...JOB_ST_KEYS]) });
   }
   return out.sort((a, b) => Number(b.job_views) - Number(a.job_views) || Number(b.applications) - Number(a.applications));
 }
@@ -346,4 +346,139 @@ export function lastDayOf(ym: string): string {
 
 export function pickOne<T>(xs: readonly T[], seed: number): T {
   return pick(seeded(seed), xs);
+}
+
+// ---- 週別 / 日別（日付版のマート）のモック。月次の値を月内の日に按分する（月で足すと月次に一致） ----
+
+/** total を n 個の整数に分ける（重みつき・最大剰余法。合計は必ず total） */
+function spread(total: number, weights: number[]): number[] {
+  const wsum = weights.reduce((a, b) => a + b, 0) || 1;
+  const raw = weights.map((w) => (total * w) / wsum);
+  const out = raw.map((x) => Math.floor(x));
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((x, i) => [x - Math.floor(x), i] as const).sort((a, b) => b[0] - a[0]);
+  for (let i = 0; i < order.length && left > 0; i++, left--) out[order[i][1]] += 1;
+  return out;
+}
+
+/** 月の各日（当月は昨日まで）と、平日を重くした重み */
+function monthDays(ym: string, today: string, seed: number): { days: string[]; weights: number[] } {
+  const end = lastDayOf(ym) > addDays(today, -1) ? addDays(today, -1) : lastDayOf(ym);
+  const days = `${ym}-01` <= end ? eachDay(`${ym}-01`, end) : [];
+  const rand = seeded(seed);
+  const weights = days.map((d) => {
+    const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+    return (dow === 0 || dow === 6 ? 0.25 : 1) * (0.5 + rand());
+  });
+  return { days, weights };
+}
+
+const DAILY_KEYS: [string, string][] = [['job_views', 'job_views'], ['applications', 'applications'], ['scout_sent', 'scout_sent'], ['interested_by_reply_month', 'interested_by_reply'], ['hires_from_application', 'hires_from_application'], ['hires_from_scout', 'hires_from_scout'], ...JOB_ST_KEYS.map((k) => [k, k] as [string, string])];
+
+/** company_daily: 企業（account = '__ALL__'）またはアカウント種別の月次を日に按分 */
+export function mockCompanyDaily(id: string, fromYmd: string, toYmd: string, account: string | null, today = todayJst()): Row[] {
+  const monthly = account && account !== '__ALL__' ? mockCompanyAccountMonthlyOne(id, today).filter((r) => r.account_type === account) : mockCompanyMonthlyOne(id, today);
+  const out: Row[] = [];
+  for (const m of monthly) {
+    const ym = String(m.month_ym);
+    const { days, weights } = monthDays(ym, today, Number(id) * 31 + Number(ym.replace('-', '')));
+    if (!days.length) continue;
+    const parts = DAILY_KEYS.map(([src]) => spread(Number(m[src] ?? 0), weights));
+    days.forEach((d, i) => {
+      if (d < fromYmd || d > toYmd) return;
+      const row: Row = { usage_date: d };
+      DAILY_KEYS.forEach(([, dst], k) => (row[dst] = parts[k][i]));
+      if (DAILY_KEYS.some(([, dst]) => Number(row[dst]) > 0)) out.push(row);
+    });
+  }
+  return out.sort((a, b) => String(a.usage_date).localeCompare(String(b.usage_date)));
+}
+
+const JOB_DAILY_KEYS = ['job_views', 'applications', 'hires_from_application', ...JOB_ST_KEYS];
+
+/** 求人 × 日（mockJobMonthlyRows を日に按分） */
+function mockJobDailyRows(id: string, today: string): Row[] {
+  const out: Row[] = [];
+  for (const r of mockJobMonthlyRows(id, today)) {
+    const ym = String(r.month_ym);
+    const { days, weights } = monthDays(ym, today, Number(id) * 37 + Number(ym.replace('-', '')) + String(r.job_key).length * 7 + (Number(r.job_key) || 0));
+    if (!days.length) continue;
+    const parts = JOB_DAILY_KEYS.map((k) => spread(Number(r[k] ?? 0), weights));
+    days.forEach((d, i) => {
+      const row: Row = { ...r, usage_date: d };
+      JOB_DAILY_KEYS.forEach((k, j) => (row[k] = parts[j][i]));
+      if (Number(row.job_views) > 0 || Number(row.applications) > 0) out.push(row);
+    });
+  }
+  return out;
+}
+
+/** company_jobs_daily: 期間（日付）・アカウント種別で求人ごとに集約（閲覧の多い順）。形は mockCompanyJobs と同じ */
+export function mockCompanyJobsDaily(id: string, fromYmd: string, toYmd: string, account: string | null, today = todayJst()): Row[] {
+  const rows = mockJobDailyRows(id, today).filter((r) => String(r.usage_date) >= fromYmd && String(r.usage_date) <= toYmd && (!account || r.account_type === account));
+  const by = new Map<string, Row[]>();
+  for (const r of rows) by.set(String(r.job_key), [...(by.get(String(r.job_key)) ?? []), r]);
+  const out: Row[] = [];
+  for (const [job_key, rs] of by) {
+    const { usage_date: _d, month_ym: _m, ...first } = rs[0];
+    out.push({ ...first, job_key, ...sumRows(rs, JOB_DAILY_KEYS) });
+  }
+  return out.sort((a, b) => Number(b.job_views) - Number(a.job_views) || Number(b.applications) - Number(a.applications));
+}
+
+/** company_job_daily_one: 1 求人の日次（期間内） */
+export function mockCompanyJobDailyOne(id: string, jobKey: string, fromYmd: string, toYmd: string, account: string | null, today = todayJst()): Row[] {
+  const by = new Map<string, Row[]>();
+  for (const r of mockJobDailyRows(id, today)) {
+    if (String(r.job_key) !== jobKey || String(r.usage_date) < fromYmd || String(r.usage_date) > toYmd || (account && r.account_type !== account)) continue;
+    by.set(String(r.usage_date), [...(by.get(String(r.usage_date)) ?? []), r]);
+  }
+  return Array.from(by, ([usage_date, rs]) => ({ usage_date, ...sumRows(rs, JOB_DAILY_KEYS) })).sort((a, b) => String(a.usage_date).localeCompare(String(b.usage_date)));
+}
+
+/** member_attributes_daily: 月次の内訳を、期間に入る日数の割合で縮める（形は mockMemberAttributes と同じ） */
+export function mockMemberAttributesDaily(id: string, fromYmd: string, toYmd: string, account: string | null, jobKey: string | null = null, today = todayJst()): Row[] {
+  const acc = new Map<string, Row>();
+  for (const ym of mockMonths(today)) {
+    const first = `${ym}-01`;
+    const last = lastDayOf(ym);
+    const s = fromYmd > first ? fromYmd : first;
+    const e = toYmd < last ? toYmd : last;
+    if (s > e) continue;
+    const frac = eachDay(s, e).length / eachDay(first, last).length;
+    for (const r of mockMemberAttributes(id, first, first, account, jobKey, today)) {
+      const k = `${r.kind}|${r.attribute_type}|${r.attribute_value}`;
+      const cur = acc.get(k) ?? { kind: r.kind, attribute_type: r.attribute_type, attribute_value: r.attribute_value, scouts: 0, interested_scouts: 0 };
+      cur.scouts = Number(cur.scouts) + Math.round(Number(r.scouts) * frac);
+      cur.interested_scouts = Number(cur.interested_scouts) + Math.round(Number(r.interested_scouts) * frac);
+      acc.set(k, cur);
+    }
+  }
+  return Array.from(acc.values()).filter((r) => Number(r.scouts) > 0);
+}
+
+// ---- スカウト未利用のダッシュボード（cms_scout_unused_monthly）のモック ----
+const STAT_REASONS = ['1. 企業担当者の作業時間取れず未利用', '1. 企業担当者の作業時間取れず未利用', '1. 企業担当者の作業時間取れず未利用', '5. 応募で十分間に合うのでスカウト不要', '5. 応募で十分間に合うのでスカウト不要', '7. その他の理由', '2. そもそもスカウト対象が1人もいなく、1通も送れない', '2. そもそもスカウト対象が1人もいなく、1通も送れない', '3. 前月以前スカウト利用中で、今月送れる対象がいない', '6. 既に採用でき、案件クローズ', '8. どうしても連絡つかず不明', '4. サイトの機能が分かりづらく使い勝手が悪い等、技術的な問題で未利用', null, null];
+
+/** scout_unused_stats: 直近 13 か月（当月を除く）× 月 18〜30 社。担当・理由を散らす */
+export function mockScoutUnusedStats(today = todayJst()): Row[] {
+  const rand = seeded(20261130);
+  const cos = mockCompanies(today).filter((c) => !['DA', 'RPO', 'NW'].includes(c.type));
+  const master = mockCompanyMaster(today);
+  const out: Row[] = [];
+  for (const ym of mockMonths(today).slice(0, -1)) {
+    const n = between(rand, 18, Math.min(30, cos.length));
+    const start = between(rand, 0, cos.length - 1);
+    for (let i = 0; i < n; i++) {
+      const c = cos[(start + i) % cos.length];
+      const m = master.find((r) => r.company_id === String(c.id));
+      out.push({ month_ym: ym, entity_key: String(c.id), company_id: String(c.id), sales_rep: c.owner?.name ?? null, unused_reason: pick(rand, STAT_REASONS), source: ym >= addMonths(monthOf(today), -2) ? 'app' : 'sheet', company_type: c.type, contract_plan_unified: m?.contract_plan_unified ?? null });
+    }
+  }
+  return out;
+}
+
+/** company_owners: D1 にだけある登録に担当・種別を付けるための一覧 */
+export function mockCompanyOwners(today = todayJst()): Row[] {
+  return mockCompanyMaster(today).map((r) => ({ company_id: r.company_id, cs_owner_name_default: r.cs_owner_name_default, company_type: r.company_type, contract_plan_unified: r.contract_plan_unified }));
 }

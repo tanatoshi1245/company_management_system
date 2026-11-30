@@ -9,6 +9,7 @@ import { DATA_VERSION } from '../../shared/schema/common';
 import type { MetaResponse } from '../../shared/schema/me';
 import { CAVEATS } from '../../shared/caveats';
 import { aiEnabled } from '../ai/enabled';
+import { martEnvOf } from '../../shared/marts';
 
 export const metaRoutes = new Hono<AppEnv>();
 
@@ -36,6 +37,8 @@ metaRoutes.get('/meta', async (c) => {
     mock: isMock(c.env),
     stage: c.env.APP_ENV?.trim() || 'production',
     ai: aiEnabled(c.env),
+    appEnv: c.env.APP_ENV?.trim() || 'production',
+    martEnv: martEnvOf(c.env.MART_ENV),
   };
   return c.json(body);
 });

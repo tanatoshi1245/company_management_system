@@ -51,6 +51,10 @@ export const MetaResponseSchema = z.object({
   stage: z.string().default('production'),
   /** AI 機能が動いているか（停止スイッチ = AI_ENABLED。false の間は、左のレールに AI メニューを出さない） */
   ai: z.boolean().default(false),
+  /** 環境: production（本番）/ staging（テスト環境。実データ・テスト用マートと D1）/ preview（PR プレビュー。サンプルデータ） */
+  appEnv: z.string().default('production'),
+  /** 読んでいるマートの系統（prod = cms_* / staging = cms_stg_*） */
+  martEnv: z.enum(['prod', 'staging']).default('prod'),
 });
 export type MetaResponse = z.infer<typeof MetaResponseSchema>;
 

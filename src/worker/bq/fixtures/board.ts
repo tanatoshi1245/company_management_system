@@ -100,6 +100,12 @@ export function mockCompanyMaster(today = todayJst()): Row[] {
       company_type: c.type,
       account_types: mockAccountTypes(c).join(','),
       dj_contract_type: c.plan.includes('成果') ? '採用成功報酬型' : '広告掲載型',
+      // 企業種別マスター（働くDB の契約）基準の契約種別・プラン・出所。成果報酬の企業は id の偶奇で導入金あり / なしに分ける
+      contract_type_unified: c.plan.includes('成果') || c.type === 'DA' ? '採用成功報酬型' : '広告掲載型',
+      contract_plan_unified: c.plan.includes('成果') || c.type === 'DA' ? (c.id % 2 === 0 && c.type !== 'DA' ? '成果報酬（導入金あり）' : '成果報酬（導入金なし）') : '広告掲載型',
+      htdb_service: c.type === 'DA' ? 'Daijob Agent' : c.type === 'RPO' ? 'RPO' : c.plan.startsWith('WA') ? 'WorkingAbroad' : 'Daijob',
+      contract_source: c.id % 7 === 0 ? 'htdb_contract' : 'master',
+      contract_source_date: c.id % 7 === 0 ? null : addDays(today, -2),
       active_from: c.from,
       active_to: c.to,
       is_contracted_now: s.now,

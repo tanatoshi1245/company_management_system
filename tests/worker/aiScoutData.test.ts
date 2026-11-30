@@ -185,7 +185,7 @@ describe('makeScoutDataSource（サンプルデータ = BQ_MOCK=1 でも同じ�
 
   it('まとまりに業界が 1 つだけでも、類似業界（= その業界）として @industry_group を渡す', async () => {
     const seen: BuiltQuery[] = [];
-    const client: BqClient = { mock: true, run: async (q) => (seen.push(q), { rows: [], bytesProcessed: 0, cacheHit: false, jobId: null }), dryRun: async () => ({ bytesProcessed: 0 }) };
+    const client: BqClient = { mock: true, martEnv: 'prod', skipWrites: true, run: async (q) => (seen.push(q), { rows: [], bytesProcessed: 0, cacheHit: false, jobId: null }), dryRun: async () => ({ bytesProcessed: 0 }) };
     const d = scoutDataSourceOf(client);
     expect(await d.benchmark({ companyId: '1', industry: 'マスコミ・広告・出版・印刷・放送', filters: filters(), lang: 'ja' })).toBeNull();
     expect(await d.benchmark({ companyId: '1', industry: ' 派遣会社 ', filters: filters(), lang: 'ja' })).toBeNull();
@@ -203,7 +203,7 @@ describe('makeScoutDataSource（サンプルデータ = BQ_MOCK=1 でも同じ�
 
   it('表が無い・権限が無い・鍵が無いときは、例外にせず「データなし」を返す', async () => {
     const failing: BqClient = {
-      mock: false,
+      mock: false, martEnv: 'prod', skipWrites: false,
       run: async () => {
         throw new BqError('Not found: Table bq-hgt:dwh.cms_ai_scout_sends', 'notFound', 404);
       },
@@ -223,7 +223,7 @@ describe('makeScoutDataSource（サンプルデータ = BQ_MOCK=1 でも同じ�
   it('書き込みは 50 行ずつに分け、照合結果を型に直す', async () => {
     const seen: BuiltQuery[] = [];
     const client: BqClient = {
-      mock: false,
+      mock: false, martEnv: 'prod', skipWrites: false,
       run: async (q) => {
         seen.push(q);
         const rows = q.label === 'ai_scout_outcomes' ? [{ draft_id: 'd00000001', matched: true, sends: 40, replies: 6, hires: 1, first_sent_on: '2026-12-01' }, { draft_id: 'd00000002', matched: false, sends: 0, replies: 0, hires: 0, first_sent_on: null }] : [];
@@ -358,7 +358,7 @@ describe('求人 ID・会員 ID からの作成（cms_ai_jobs / cms_ai_member_pr
   it('表が無い・権限が無い・鍵が無いときは、例外にせず null。数字でない ID は照会しない', async () => {
     let calls = 0;
     const failing: BqClient = {
-      mock: false,
+      mock: false, martEnv: 'prod', skipWrites: false,
       run: async () => {
         calls++;
         throw new BqError('Not found: Table bq-hgt:dwh.cms_ai_jobs', 'notFound', 404);
@@ -449,7 +449,7 @@ describe('候補者の職務経歴・自己PR を使う機能は外した（2026
   it('会員を引いた結果に resume が無い。照会は属性の 1 本だけ', async () => {
     const labels: string[] = [];
     const inner = new MockBqClient();
-    const spy: BqClient = { mock: true, run: async (q) => (labels.push(q.label), inner.run(q)), dryRun: async () => inner.dryRun() };
+    const spy: BqClient = { mock: true, martEnv: 'prod', skipWrites: true, run: async (q) => (labels.push(q.label), inner.run(q)), dryRun: async () => inner.dryRun() };
     const m = await scoutDataSourceOf(spy).member('20001');
     expect(m).not.toBeNull();
     expect(m).not.toHaveProperty('resume');

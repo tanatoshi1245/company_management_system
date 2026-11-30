@@ -5,9 +5,12 @@ import { apiSend } from '../../../lib/api';
 import { invalidate } from '../../../lib/useResource';
 import { addMonths, fmtMonthJa } from '../../../../shared/calendar/periods';
 import type { PlanDefaultsResponse } from '../../../../shared/schema/targets';
+import { t as tTargets } from '../locale';
 
 /** プラン既定値で、目標が無い (企業, 月) を埋める */
 export function BulkDefaultsDialog({ month, planDefaults, mineIds, onClose, onDone }: { month: string; planDefaults: PlanDefaultsResponse | null; mineIds: string[]; onClose: () => void; onDone: (created: number) => void }) {
+  const tt = tTargets();
+  const t = tt.bulk;
   const candidates = Array.from({ length: 6 }, (_, i) => addMonths(month, i));
   const [months, setMonths] = useState<Set<string>>(new Set([month, addMonths(month, 1)]));
   const [onlyMine, setOnlyMine] = useState(false);
@@ -30,10 +33,10 @@ export function BulkDefaultsDialog({ month, planDefaults, mineIds, onClose, onDo
     }
   };
   return (
-    <Modal title="プラン既定値で未設定を埋める" onClose={onClose}>
-      <p className="small">既に目標がある月は変更しません。プラン既定値が未登録のプラン（{plans.length ? `登録済み: ${plans.join('、')}` : '登録なし'}）の企業は対象外です。</p>
+    <Modal title={tt.list.bulkButton} onClose={onClose}>
+      <p className="small">{t.body(plans)}</p>
       <fieldset className="fieldset">
-        <legend>対象の月</legend>
+        <legend>{t.months}</legend>
         {candidates.map((m) => (
           <label key={m} className="check">
             <input
@@ -51,7 +54,7 @@ export function BulkDefaultsDialog({ month, planDefaults, mineIds, onClose, onDo
         ))}
       </fieldset>
       <label className="check">
-        <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} disabled={!mineIds.length} /> 担当=自分 の企業だけ（{mineIds.length} 社）
+        <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} disabled={!mineIds.length} /> {t.onlyMine(mineIds.length)}
       </label>
       {err ? (
         <p className="small err" role="alert">
@@ -60,10 +63,10 @@ export function BulkDefaultsDialog({ month, planDefaults, mineIds, onClose, onDo
       ) : null}
       <div className="form-actions">
         <Button variant="primary" onClick={run} loading={busy} disabled={!months.size || !plans.length}>
-          実行
+          {t.run}
         </Button>
         <Button variant="ghost" onClick={onClose}>
-          閉じる
+          {t.close}
         </Button>
       </div>
     </Modal>

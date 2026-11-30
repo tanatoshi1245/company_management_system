@@ -204,7 +204,7 @@ describe('スカウト未利用の登録ページ', () => {
     expect(f.calls).toContain(`GET /api/scout-unused?month=${f.prev}`);
   });
 
-  it('登録状況 / 企業種別 / 契約種別 のフィルタで行数と URL が変わり、CS 担当の選択肢は他のフィルタに連動する。クリアで全部消える', async () => {
+  it('登録状況 / 企業種別 / 契約体系 のフィルタで行数と URL が変わり、CS 担当の選択肢は他のフィルタに連動する。クリアで全部消える', async () => {
     const f = await setup();
     window.history.replaceState(null, '', '/scout-unused');
     render(<App />);
@@ -221,17 +221,18 @@ describe('スカウト未利用の登録ページ', () => {
     expect(screen.getByText(/登録済み 0 社/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('登録状況'), { target: { value: '' } });
     await waitFor(() => expect(window.location.search).not.toContain('status='));
-    // 契約種別: 広告掲載 だけ
-    const kindGroup = screen.getByRole('group', { name: '契約種別' });
+    // 契約体系（企業種別マスターの契約プラン）: 広告掲載 だけ。成功報酬は 導入金あり / なし に分かれる
+    const kindGroup = screen.getByRole('group', { name: '契約体系' });
+    expect(Array.from(kindGroup.querySelectorAll('label')).map((l) => l.textContent?.replace(/\d+$/, ''))).toEqual(['広告掲載', '成功報酬（導入金あり）', '成功報酬（導入金なし）']);
     const kindBox = (name: string) => Array.from(kindGroup.querySelectorAll('label')).find((l) => l.textContent?.startsWith(name))!.querySelector('input[type=checkbox]') as HTMLInputElement;
-    const adCount = all.filter((c) => c.contractKind === 'ad').length;
+    const adCount = all.filter((c) => c.contractPlan === 'ad').length;
     expect(kindGroup.textContent).toContain(String(adCount));
     fireEvent.click(kindBox('広告掲載'));
-    await waitFor(() => expect(window.location.search).toContain('kind=ad'));
+    await waitFor(() => expect(window.location.search).toContain('plan=ad'));
     await waitFor(() => expect(tableRows()).toBe(adCount));
     for (const td of screen.getByRole('table', { name: 'スカウト未使用の企業と理由の登録' }).querySelectorAll('td.company')) expect(td.classList.contains('ad')).toBe(true);
     fireEvent.click(kindBox('広告掲載'));
-    await waitFor(() => expect(window.location.search).not.toContain('kind='));
+    await waitFor(() => expect(window.location.search).not.toContain('plan='));
     // 企業種別: 直接 だけ → CS 担当の選択肢が 直接 のアカウントを持つ企業の担当だけになる（件数も合う）
     const typeGroup = screen.getByRole('group', { name: '企業種別' });
     expect(Array.from(typeGroup.querySelectorAll('label')).map((l) => l.textContent?.replace(/\d+$/, ''))).toEqual(expect.arrayContaining(['直接', '紹介', '派遣']));

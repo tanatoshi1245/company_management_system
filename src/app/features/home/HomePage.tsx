@@ -17,7 +17,7 @@ import { BoardFilterBar } from './components/BoardFilterBar';
 import { CompanyBoard } from './components/CompanyBoard';
 import { BoardLegend } from './components/BoardLegend';
 import { EmptyBoard } from './components/EmptyBoard';
-import { fmtInt } from '../../lib/format';
+import { t as tHome } from './locale';
 
 /** ホーム: KPI タイル → 固定フィルタ → 契約中の企業 × 実績の表（0 件と 30 日以上ログインなしだけ赤）。状態は URL、計算はブラウザ側 */
 export default function HomePage(_props: PageProps) {
@@ -29,9 +29,9 @@ export default function HomePage(_props: PageProps) {
   const model = useHomeModel(board.data, filters, url.sort);
   const setFilters = useCallback((patch: Partial<BoardFilters>) => setUrl(fromFilters(patch)), [setUrl]);
   const clear = useCallback(() => setUrl({ ...HOME_URL_DEFAULTS, sort: url.sort }), [setUrl, url.sort]);
-  const onKpi = (t: KpiTile) => {
-    if (!t.filter) return;
-    setFilters(t.filter);
+  const onKpi = (tile: KpiTile) => {
+    if (!tile.filter) return;
+    setFilters(tile.filter);
   };
   const refresh = async () => {
     if (!month) return;
@@ -42,9 +42,10 @@ export default function HomePage(_props: PageProps) {
       invalidate('/api/meta');
     }
   };
+  const t = tHome();
   const bm = board.data?.meta;
   const context = bm
-    ? `${fmtMonthJa(bm.month)}（契約中の企業・営業日 ${bm.bizDays.elapsed}/${bm.bizDays.total} 経過・${Math.round(bm.bizDays.rate * 100)}%）・データは ${bm.dataDate} まで`
+    ? t.context(fmtMonthJa(bm.month), bm.bizDays.elapsed, bm.bizDays.total, Math.round(bm.bizDays.rate * 100), bm.dataDate)
     : meta
       ? fmtMonthJa(meta.month)
       : null;
@@ -52,18 +53,18 @@ export default function HomePage(_props: PageProps) {
   return (
     <>
       <PageHeader
-        title="契約企業ボード"
+        title={t.title}
         context={context}
         actions={
           <>
-            <button type="button" className="btn ghost sm" onClick={refresh} title="キャッシュを捨てて取り直す" disabled={board.refreshing}>
-              <Icon name="refresh" size={14} /> 最新に更新
+            <button type="button" className="btn ghost sm" onClick={refresh} title={t.refreshTitle} disabled={board.refreshing}>
+              <Icon name="refresh" size={14} /> {t.refresh}
             </button>
           </>
         }
       />
       {board.error ? <Notice tone="error">{board.error.message}</Notice> : null}
-      {meta?.refreshStatus === 'error' ? <Notice tone="warn">今朝のマート更新に失敗しています。表示は前回（{meta.dataVersion}）のデータです</Notice> : null}
+      {meta?.refreshStatus === 'error' ? <Notice tone="warn">{t.refreshFailed(meta.dataVersion)}</Notice> : null}
       {!model ? (
         <>
           <div className="kpi-strip" aria-hidden="true">
@@ -83,6 +84,7 @@ export default function HomePage(_props: PageProps) {
             onChange={setFilters}
             owners={model.owners}
             types={model.types}
+            plans={model.plans}
             mineCount={model.mineCount}
             activeCount={activeFilterCount(filters)}
             onClear={clear}
@@ -95,9 +97,7 @@ export default function HomePage(_props: PageProps) {
               <BoardLegend meta={bm!} />
             </>
           )}
-          <p className="footer">
-            {fmtInt(model.filtered.length)} 社を表示（契約中の企業のみ）。行をクリックすると企業の詳細（契約・推移・スカウト対象・選考状況）へ。
-          </p>
+          <p className="footer">{t.footer(model.filtered.length)}</p>
         </div>
       )}
     </>

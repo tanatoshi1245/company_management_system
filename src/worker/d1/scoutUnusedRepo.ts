@@ -47,6 +47,12 @@ export class ScoutUnusedRepo {
     return results;
   }
 
+  /** すべての登録（削除済みも含む。ダッシュボードでマートに最新の登録を重ねるため） */
+  async all(limit = 5000): Promise<ScoutUnusedRow[]> {
+    const { results } = await this.db.prepare(`SELECT ${COLS} FROM scout_unused_entries ORDER BY target_month, company_id LIMIT ?1`).bind(Math.min(Math.max(1, limit), 20000)).all<ScoutUnusedRow>();
+    return results;
+  }
+
   /** BQ 未反映（未同期、または同期後に更新された）行。削除も含む */
   async unsynced(limit = 200): Promise<ScoutUnusedRow[]> {
     const { results } = await this.db.prepare(`SELECT ${COLS} FROM scout_unused_entries WHERE bq_synced_at IS NULL OR bq_synced_at < updated_at ORDER BY updated_at LIMIT ?1`).bind(Math.min(Math.max(1, limit), 500)).all<ScoutUnusedRow>();

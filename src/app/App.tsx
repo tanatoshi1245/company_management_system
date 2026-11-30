@@ -7,6 +7,9 @@ import { LeftRail } from './components/ui/LeftRail';
 import { Skeleton } from './components/ui/Skeleton';
 import { Notice } from './components/ui/Notice';
 import { EmptyState } from './components/ui/EmptyState';
+import { Link } from './router';
+import { setLang } from '../shared/i18n/lang';
+import { tc } from './i18n/common';
 
 /** 戻る / 進むのあと、画面の高さが足りた時点で保存していた位置へ戻す（最大 2 秒待つ） */
 function useScrollRestore(key: string): void {
@@ -33,17 +36,18 @@ function Shell() {
   const { me, meta, loading, error, reload } = useSession();
   const { pathname, search } = useLocation();
   const route = matchRoute(pathname);
+  const t = tc();
   useScrollRestore(pathname + search);
 
   if (error instanceof ApiError && error.status === 401) {
     return (
       <div className="screen-center login-screen">
-        <h1>ログインしてください</h1>
+        <h1>{t.shell.loginTitle}</h1>
         <p className="muted" style={{ marginTop: 8 }}>
-          会社の Google アカウント（@daijob.com）でログインすると、契約企業の利用状況を見られます。
+          {t.shell.loginBody}
         </p>
         <a className="btn primary" href={error.login ?? '/auth/login'}>
-          Google でログイン
+          {t.shell.loginButton}
         </a>
       </div>
     );
@@ -53,7 +57,7 @@ function Shell() {
   return (
     <AppShell rail={<LeftRail me={me} meta={meta} active={route?.key ?? null} />}>
       {error ? (
-        <Notice tone="error" action={<button type="button" className="btn sm" onClick={reload}>再試行</button>}>
+        <Notice tone="error" action={<button type="button" className="btn sm" onClick={reload}>{t.retry}</button>}>
           {error.message}
         </Notice>
       ) : null}
@@ -64,16 +68,30 @@ function Shell() {
           <Page params={route?.params ?? {}} />
         </Suspense>
       ) : (
-        <EmptyState title="ページが見つかりません" body={<a href="/">ボードへ戻る</a>} />
+        <EmptyState title={t.shell.notFound} body={<Link to="/">{t.shell.backToBoard}</Link>} />
       )}
     </AppShell>
   );
 }
 
+/**
+ * 表示言語は URL（`/en/...` = 英語）で決まる。描画の前に setLang し、言語が変わったら `key` で Shell 全体を描き直す
+ * （文言・書式の関数はモジュールの言語を読むだけで、コンポーネントは購読しない。セッションは保つ）
+ */
+function LangRoot() {
+  const { lang } = useLocation();
+  setLang(lang);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = tc().docTitle;
+  }, [lang]);
+  return <Shell key={lang} />;
+}
+
 export default function App() {
   return (
     <SessionProvider>
-      <Shell />
+      <LangRoot />
     </SessionProvider>
   );
 }

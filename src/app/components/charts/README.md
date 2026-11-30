@@ -9,7 +9,7 @@ status: active
 # components/charts — チャート規約
 
 ## 役割
-インライン SVG のチャート部品（Sparkline / DualLineChart / PieChart / Bullet / HeatCell / AttributeBars / TimelineBar。Bullet / AttributeBars / TimelineBar は 2026-10-27 から未使用で保管）。ライブラリは使わない。SmallMultiples / CumulativeChart / CohortMatrix は 2026-10-23 に廃止。
+インライン SVG のチャート部品（Sparkline / DualLineChart / PieChart / **BarChart（ColumnChart = 縦棒・HBarList = 横棒の一覧。2026-11-30〜）** / Bullet / HeatCell / AttributeBars / TimelineBar。Bullet / AttributeBars / TimelineBar は 2026-10-27 から未使用で保管）。ライブラリは使わない。SmallMultiples / CumulativeChart / CohortMatrix は 2026-10-23 に廃止。
 
 ## 規約（dataviz スキル準拠。実装前に必ずロードする）
 - 量は 1 色（`--seq-*`）、良し悪しはヒートマップ 5 段階（`--heat-*`）と状態色（必ずラベル併記）
@@ -17,6 +17,12 @@ status: active
 - 2px の線、グリッドは `--grid`、目盛は 11px の等幅数字、3D・グラデーション・影なし。**線の上に各点の数値は出さない**（ホバーのツールチップだけ。ユーザー指示 2026-11-11）
 - `role="img"` + `aria-label`、複数系列は「表で見る」の代替を用意
 - パレット検証: `validate_palette.js` の結果を本ファイル末尾に記録する
+
+## 2026-11-30 の追加
+- **DualLineChart** は 3 本以上・週別 / 日別にも使う: `formatX` / `formatTip`（目盛とツールチップの表示。既定は月）、系列の色は CSS 変数（`--cat-1`）か色コード。軸の目盛は件数で端数が出ないよう 4 等分できなければ 5 等分 / 2 等分（`axisTicks`）。データが無いときも同じ入れ物を描く（あとからデータが届いたときに幅の計測が効くように）
+- **PieChart**: `maxSlices`（スライスの上限）、スライスごとの `color` / `display`。値の表示名は表示言語に合わせる（`trv`）
+- **BarChart**: `ColumnChart`（時系列の量。1 系列・1 色 `--seq-4`、棒は最大 24px・上端だけ 4px の角丸・基線から、値は棒の上（狭いときはホバーだけ）、ホバーのツールチップ）と `HBarList`（項目どうしの比較。大きい順の横棒、値は棒の先）
+- **スカウト未利用のダッシュボードの色**: 理由（8 区分）の識別色は円グラフと同じ検証済みの 8 色（`PIE_COLORS`）を**理由の番号ごとに固定**で割り当てる（順位では決めない。絞り込みで項目が減っても同じ理由は同じ色）。折れ線は上位 5 つ + 「その他」（グレー）の最大 6 本で、凡例と「表で見る」を付ける。新しい色は足していないのでパレットの再検証は不要
 
 ## 依存するデータ
 部品は props で受け取るだけ（マートに直接依存しない）。元テーブルは各 feature の README を参照。

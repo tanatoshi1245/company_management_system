@@ -3,6 +3,7 @@ import { getAccessToken, parseServiceAccountKey, type ServiceAccountKey } from '
 import type { BuiltQuery } from './params';
 import { parseRows, type BqQueryResponse, type Row } from './parseRows';
 import { safeFetch } from '../lib/safeFetch';
+import { toStagingSql, type MartEnv } from '../../shared/marts';
 
 export interface QueryResult {
   rows: Row[];
@@ -15,6 +16,10 @@ export interface BqClient {
   run(q: BuiltQuery): Promise<QueryResult>;
   dryRun(q: BuiltQuery): Promise<{ bytesProcessed: number }>;
   readonly mock: boolean;
+  /** 読むマートの系統（prod = cms_* / staging = cms_stg_*）。キャッシュキーに入れる */
+  readonly martEnv: MartEnv;
+  /** true なら BigQuery への書き込み（MERGE）をしない（モックとテスト環境。本番の表を汚さない） */
+  readonly skipWrites: boolean;
 }
 
 export interface RestClientOptions {
@@ -25,6 +30,8 @@ export interface RestClientOptions {
   maxPolls?: number;
   maximumBytesBilled?: number;
   fetchImpl?: typeof fetch;
+  /** 'staging' ならマートの表名を cms_stg_* に書き換える（許可リストの表だけ） */
+  martEnv?: MartEnv;
 }
 
 export class BqError extends Error {
@@ -43,6 +50,8 @@ export const DEFAULT_MAX_BYTES = 200 * 1024 ** 2;
 /** BigQuery REST `jobs.query` を使うクライアント（同期実行 → 未完なら getQueryResults をポーリング） */
 export class RestBqClient implements BqClient {
   readonly mock = false;
+  readonly martEnv: MartEnv;
+  readonly skipWrites: boolean;
   private readonly sa: ServiceAccountKey;
   private readonly timeoutMs: number;
   private readonly maxPolls: number;
@@ -54,6 +63,8 @@ export class RestBqClient implements BqClient {
     this.timeoutMs = opts.timeoutMs ?? 25000;
     this.maxPolls = opts.maxPolls ?? 6;
     this.maxBytes = opts.maximumBytesBilled ?? DEFAULT_MAX_BYTES;
+    this.martEnv = opts.martEnv ?? 'prod';
+    this.skipWrites = this.martEnv === 'staging';
     // グローバル fetch をそのまま保持すると this が RestBqClient に束縛され Workers が "Illegal invocation" を投げる。
     // safeFetch は内部で globalThis.fetch を呼ぶので安全（さらに宛先を許可リストで固定する）
     this.fetchImpl = opts.fetchImpl ?? safeFetch;
@@ -82,7 +93,8 @@ export class RestBqClient implements BqClient {
 
   private body(q: BuiltQuery, dryRun: boolean): Record<string, unknown> {
     return {
-      query: q.sql,
+      // テスト環境は許可リストのマートだけ cms_stg_* に向ける（表名は固定の書き換えで、利用者の入力は入らない）
+      query: this.martEnv === 'staging' ? toStagingSql(q.sql) : q.sql,
       useLegacySql: false,
       parameterMode: 'NAMED',
       queryParameters: q.params,

@@ -9,6 +9,7 @@ export function companyMasterByIdQuery(companyId: string): BuiltQuery {
     label: 'company_master_one',
     sql: `
 SELECT CAST(company_id AS STRING) AS company_id, company_name, internal_name, company_type, dj_contract_type, profile_count,
+       contract_type_unified, contract_plan_unified, htdb_service, contract_source, CAST(contract_source_date AS STRING) AS contract_source_date,
        CAST(active_from AS STRING) AS active_from, CAST(active_to AS STRING) AS active_to,
        CAST(contract_from AS STRING) AS contract_from, CAST(contract_to AS STRING) AS contract_to,
        is_contracted_now, contract_state, days_to_contract_end, days_since_contract_start, contract_days_total,
@@ -124,6 +125,7 @@ SELECT job_key, ANY_VALUE(job_title) AS job_title, ANY_VALUE(account_type) AS ac
        CAST(ANY_VALUE(hotjob_last_seen) AS STRING) AS hotjob_last_seen, ANY_VALUE(hotjob_start_unknown) AS hotjob_start_unknown,
        CAST(MIN(publish_from) AS STRING) AS publish_from,
        CAST(IF(LOGICAL_OR(publish_from IS NOT NULL AND publish_to IS NULL), NULL, MAX(publish_to)) AS STRING) AS publish_to,
+       CAST(MAX(job_updated_on) AS STRING) AS job_updated_on, LOGICAL_OR(IFNULL(is_published_now, FALSE)) AS is_published_now,
        SUM(job_views) AS job_views, SUM(applications) AS applications, SUM(hires_from_application) AS hires_from_application,
        SUM(st06_interview_adjusting) AS st06_interview_adjusting, SUM(st07_interview_1st) AS st07_interview_1st, SUM(st08_interview_2nd) AS st08_interview_2nd,
        SUM(st09_interview_3rd) AS st09_interview_3rd, SUM(st10_interview_final) AS st10_interview_final, SUM(st11_hired) AS st11_hired
@@ -173,5 +175,99 @@ SELECT CAST(last_login_date AS STRING) AS last_login_date, FORMAT_TIMESTAMP('%Y-
 FROM \`bq-hgt.dwh.cms_company_login\`
 WHERE company_id = @id`,
     params: [p.int('id', Number(companyId))],
+  };
+}
+
+/** 求人の日付版の照会のスキャン上限（求人の属性を付ける cms_company_job_monthly の全月分の推定 + 伸びしろ） */
+export const JOBS_DAILY_MAX_BYTES = 200 * 1024 ** 2;
+
+/** 属性マート（日付版）照会のスキャン上限。日付パーティション × company_id クラスタで実際の読み取りは小さいが、推定は期間のパーティション全体になる */
+export const ATTRIBUTES_DAILY_MAX_BYTES = 4 * 1024 ** 3;
+
+/** 会員属性の内訳の日付版（週別 / 日別。期間 from〜to は日付）。cms_member_attributes_daily から。形は memberAttributesQuery と同じ */
+export function memberAttributesDailyQuery(companyId: string, fromYmd: string, toYmd: string, accountType: string | null, jobKey: string | null = null): BuiltQuery {
+  return {
+    label: 'member_attributes_daily',
+    sql: `
+SELECT kind, attribute_type, attribute_value, SUM(scouts) AS scouts, SUM(interested_scouts) AS interested_scouts
+FROM \`bq-hgt.dwh.cms_member_attributes_daily\`
+WHERE usage_date BETWEEN @from AND @to AND company_id = @id AND (@account IS NULL OR account_type = @account) AND (@job IS NULL OR job_key = @job)
+GROUP BY 1, 2, 3
+ORDER BY 1, 2, 4 DESC`,
+    params: [p.int('id', Number(companyId)), p.date('from', fromYmd), p.date('to', toYmd), p.nullableStr('account', accountType), p.nullableStr('job', jobKey)],
+    maxBytes: ATTRIBUTES_DAILY_MAX_BYTES,
+  };
+}
+
+/**
+ * 求人単位の集計の日付版（週別 / 日別）。実績は cms_company_job_daily を期間で SUM、タイトル・条件・掲載期間・更新日は同じ企業の cms_company_job_monthly から求人キーで付ける。
+ * 列の形は companyJobsQuery と同じ
+ */
+export function companyJobsDailyQuery(companyId: string, fromYmd: string, toYmd: string, accountType: string | null): BuiltQuery {
+  return {
+    label: 'company_jobs_daily',
+    sql: `
+WITH agg AS (
+  SELECT job_key, ANY_VALUE(account_type) AS account_type,
+         SUM(job_views) AS job_views, SUM(applications) AS applications, SUM(hires_from_application) AS hires_from_application,
+         SUM(st06_interview_adjusting) AS st06_interview_adjusting, SUM(st07_interview_1st) AS st07_interview_1st, SUM(st08_interview_2nd) AS st08_interview_2nd,
+         SUM(st09_interview_3rd) AS st09_interview_3rd, SUM(st10_interview_final) AS st10_interview_final, SUM(st11_hired) AS st11_hired
+  FROM \`bq-hgt.dwh.cms_company_job_daily\`
+  WHERE company_id = @id AND usage_date BETWEEN @from AND @to AND (@account IS NULL OR account_type = @account)
+  GROUP BY job_key
+),
+dim AS (
+  SELECT job_key, ANY_VALUE(job_title) AS job_title, LOGICAL_OR(is_direct) AS is_direct,
+         ANY_VALUE(job_japanese_level) AS job_japanese_level, ANY_VALUE(job_english_level) AS job_english_level, ANY_VALUE(job_occupation) AS job_occupation,
+         ANY_VALUE(job_location) AS job_location, ANY_VALUE(job_salary_band) AS job_salary_band,
+         CAST(ANY_VALUE(hotjob_from) AS STRING) AS hotjob_from, CAST(ANY_VALUE(hotjob_to) AS STRING) AS hotjob_to,
+         CAST(ANY_VALUE(hotjob_last_seen) AS STRING) AS hotjob_last_seen, ANY_VALUE(hotjob_start_unknown) AS hotjob_start_unknown,
+         CAST(MIN(publish_from) AS STRING) AS publish_from,
+         CAST(IF(LOGICAL_OR(publish_from IS NOT NULL AND publish_to IS NULL), NULL, MAX(publish_to)) AS STRING) AS publish_to,
+         CAST(MAX(job_updated_on) AS STRING) AS job_updated_on, LOGICAL_OR(IFNULL(is_published_now, FALSE)) AS is_published_now
+  FROM \`bq-hgt.dwh.cms_company_job_monthly\`
+  WHERE company_id = @id AND (@account IS NULL OR account_type = @account)
+  GROUP BY job_key
+)
+SELECT a.job_key, IFNULL(d.job_title, IF(a.job_key = '(direct)', '企業への直接応募', CONCAT('求人 ', a.job_key))) AS job_title, a.account_type, IFNULL(d.is_direct, a.job_key = '(direct)') AS is_direct,
+       d.job_japanese_level, d.job_english_level, d.job_occupation, d.job_location, d.job_salary_band,
+       d.hotjob_from, d.hotjob_to, d.hotjob_last_seen, d.hotjob_start_unknown, d.publish_from, d.publish_to, d.job_updated_on, IFNULL(d.is_published_now, FALSE) AS is_published_now,
+       a.job_views, a.applications, a.hires_from_application,
+       a.st06_interview_adjusting, a.st07_interview_1st, a.st08_interview_2nd, a.st09_interview_3rd, a.st10_interview_final, a.st11_hired
+FROM agg a LEFT JOIN dim d USING (job_key)
+ORDER BY a.job_views DESC, a.applications DESC, a.job_key`,
+    params: [p.int('id', Number(companyId)), p.date('from', fromYmd), p.date('to', toYmd), p.nullableStr('account', accountType)],
+    // タイトル・条件を付けるために cms_company_job_monthly を月の絞り込みなしで読む（推定は表全体 約 24 MB。company_id のクラスタで実際の読み取りは 1 社分）
+    maxBytes: JOBS_DAILY_MAX_BYTES,
+  };
+}
+
+/** 企業 × 日の実績（週別 / 日別の推移・期間集計）。accountType = null は企業全体（'__ALL__' の行）。動きのあった日だけ返る */
+export function companyDailyQuery(companyId: string, fromYmd: string, toYmd: string, accountType: string | null): BuiltQuery {
+  return {
+    label: 'company_daily',
+    sql: `
+SELECT CAST(usage_date AS STRING) AS usage_date, job_views, applications, scout_sent, interested_by_reply, hires_from_application, hires_from_scout,
+       st06_interview_adjusting, st07_interview_1st, st08_interview_2nd, st09_interview_3rd, st10_interview_final, st11_hired
+FROM \`bq-hgt.dwh.cms_company_daily\`
+WHERE company_id = @id AND account_type = @account AND usage_date BETWEEN @from AND @to
+ORDER BY usage_date`,
+    params: [p.int('id', Number(companyId)), p.str('account', accountType ?? '__ALL__'), p.date('from', fromYmd), p.date('to', toYmd)],
+  };
+}
+
+/** 1 求人 × 日の実績（求人フィルタ選択時の 週別 / 日別）。アカウント種別をまたいで日ごとに SUM */
+export function companyJobDailyQuery(companyId: string, jobKey: string, fromYmd: string, toYmd: string, accountType: string | null): BuiltQuery {
+  return {
+    label: 'company_job_daily_one',
+    sql: `
+SELECT CAST(usage_date AS STRING) AS usage_date, SUM(job_views) AS job_views, SUM(applications) AS applications, SUM(hires_from_application) AS hires_from_application,
+       SUM(st06_interview_adjusting) AS st06_interview_adjusting, SUM(st07_interview_1st) AS st07_interview_1st, SUM(st08_interview_2nd) AS st08_interview_2nd,
+       SUM(st09_interview_3rd) AS st09_interview_3rd, SUM(st10_interview_final) AS st10_interview_final, SUM(st11_hired) AS st11_hired
+FROM \`bq-hgt.dwh.cms_company_job_daily\`
+WHERE company_id = @id AND job_key = @job AND usage_date BETWEEN @from AND @to AND (@account IS NULL OR account_type = @account)
+GROUP BY usage_date
+ORDER BY usage_date`,
+    params: [p.int('id', Number(companyId)), p.str('job', jobKey), p.date('from', fromYmd), p.date('to', toYmd), p.nullableStr('account', accountType)],
   };
 }

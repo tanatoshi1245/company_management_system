@@ -5,6 +5,10 @@
 --   サービスアカウント: dwh の dataEditor + bigquery.jobUser
 --   スキャン: 約 1.1 GB/日。失敗時は EXCEPTION で cms_refresh_log に error 行を残し、前日のマートがそのまま残る
 --   設計: company_management_system/bq/README.md、列定義: bq/marts/<table>/README.md
+--   2026-11-30: 企業種別・契約種別・契約プランを企業種別マスター（company_effect_summary_daily_contract。働くDB の契約から判定）基準に（cms_company_master.company_type / contract_type_unified / contract_plan_unified / htdb_service / contract_source / contract_source_date）。
+--               日次マート cms_company_daily / cms_company_job_daily / cms_member_attributes_daily（企業ページの 週別 / 日別）、cms_scout_unused_monthly（スカウト未利用のダッシュボード）、
+--               cms_company_job_monthly に job_updated_on（求人の更新日）/ is_published_now（今日掲載中）を追加
+--   テスト環境: `-- @prod-only-begin` 〜 `-- @prod-only-end` の間（追記表への書き込み・GA4 取り込み）は scripts/make-staging-sql.ts がテスト用 SQL から外す（docs/リリースフロー.md）
 --   2026-10-30: account_type（アカウント種別 = プロファイルの 直接 / 紹介 / 派遣）を cms_company_monthly（'__ALL__' + 種別の行）・属性・master（account_types / accounts_json / jobs_json）に追加
 --   2026-11-11: cms_company_job_monthly にホットジョブの最新の設定期間（hotjob_from / hotjob_to / hotjob_last_seen / hotjob_start_unknown。active_jobs_hotjob_history）
 --   2026-11-02: cms_company_job_monthly に求人の条件（job_japanese_level / job_english_level / job_occupation / job_location / job_salary_band）。企業ページの「掲載した求人の条件」の円グラフ用
@@ -148,6 +152,61 @@ BEGIN
       )
       GROUP BY 1
     ),
+    -- 企業種別・契約種別・契約プランのマスター（働くDB の契約から判定した company_effect_summary_daily_contract。claude_analysis CLAUDE.md §3。2026-11-30）
+    --   マスターは集計日 × プロファイルで、求人を掲載している日の行しか無い。企業ごとに次の順で「今日の値」を決める（contract_source）:
+    --     master        = 今の契約期間（active_from 以降）に入る最新の集計日の行
+    --     htdb_contract = 働くDB の契約（htdb_company_contracts。Network・CF 以外）で今日が期間内のもの（同じ company_id → 同じ企業グループ company_identity_map）
+    --     master_past   = 今の契約期間より前の最新の集計日の行（マスターの「前契約を継続」と同じ考え方）
+    --     da_name       = 企業名が DaijobAGENT（マスターの「DA扱い（契約なし）」と同じ: Daijob Agent・採用成功報酬型・成果報酬（導入金なし））
+    --     company_profiles = 上のどれも無い企業だけ旧ロジック（プロファイルの company_type / rpo_contract / contract_type）
+    --   同じ日に企業タイプの違うプロファイルが並ぶ企業は、Daijob Agent → RPO → 掲載求人の多いプロファイル の順で代表を 1 つ選ぶ（アカウント種別の内訳は account_types）
+    --   マスターは毎日 10:00 JST に作り直されるので、07:45 のこのスクリプトが読むのは前日 10:00 時点の値
+    ces_last AS (
+      SELECT company_id, snapshot_date, company_type, contract_type_unified, contract_plan_unified, htdb_service, htdb_application_code,
+             IFNULL(ct_jobs_live, 0) AS jobs_live, COALESCE(profile_id_ja, -profile_id_en) AS pk
+      FROM `bq-hgt.dwh.company_effect_summary_daily_contract`
+      WHERE company_id IS NOT NULL
+      QUALIFY snapshot_date = MAX(snapshot_date) OVER (PARTITION BY company_id)
+    ),
+    ces_pick AS (
+      SELECT company_id, ANY_VALUE(snapshot_date) AS snapshot_date,
+             ARRAY_AGG(STRUCT(company_type, contract_type_unified, contract_plan_unified, htdb_service, htdb_application_code)
+                       ORDER BY CASE company_type WHEN 'Daijob Agent' THEN 0 WHEN 'RPO' THEN 1 ELSE 2 END, jobs_live DESC, pk LIMIT 1)[OFFSET(0)] AS r
+      FROM ces_last GROUP BY 1
+    ),
+    company_groups AS (SELECT company_id, ANY_VALUE(company_group_id) AS company_group_id FROM `bq-hgt.dwh.company_identity_map` GROUP BY 1),
+    htdb_now AS (
+      SELECT c.company_id,
+             ARRAY_AGG(STRUCT(h.company_type_htdb AS company_type, h.contract_type AS contract_type_unified, h.contract_plan AS contract_plan_unified, h.service AS htdb_service, h.application_code AS htdb_application_code)
+                       ORDER BY IF(h.company_id = c.company_id, 0, 1), h.contract_start_date DESC, h.application_code LIMIT 1)[OFFSET(0)] AS r
+      FROM companies_now c
+      LEFT JOIN company_groups g USING (company_id)
+      JOIN (
+        SELECT h.*, COALESCE(h.company_group_id, hg.company_group_id) AS gid
+        FROM `bq-hgt.dwh.htdb_company_contracts` h LEFT JOIN company_groups hg USING (company_id)
+        WHERE h.service NOT IN ('Network', 'CF') AND h.contract_start_date IS NOT NULL
+      ) h ON (h.company_id = c.company_id OR (g.company_group_id IS NOT NULL AND h.gid = g.company_group_id))
+      WHERE h.contract_start_date <= run_date AND (h.contract_end_date IS NULL OR h.contract_end_date >= run_date)
+      GROUP BY 1
+    ),
+    ctm AS (
+      SELECT company_id, src, ref_date,
+             CASE r.company_type WHEN 'Daijob Agent' THEN 'DA' WHEN 'RPO' THEN 'RPO' WHEN '直接採用' THEN '直接' WHEN '人材紹介' THEN '紹介' WHEN '人材派遣' THEN '派遣' END AS m_type,
+             r.contract_type_unified, r.contract_plan_unified, r.htdb_service, r.htdb_application_code
+      FROM (
+        SELECT c.company_id,
+               CASE WHEN cp.snapshot_date >= c.active_from THEN 'master' WHEN hn.company_id IS NOT NULL THEN 'htdb_contract'
+                    WHEN cp.company_id IS NOT NULL THEN 'master_past' WHEN c.is_da_name THEN 'da_name' END AS src,
+               IF(cp.snapshot_date >= c.active_from OR hn.company_id IS NULL, cp.snapshot_date, NULL) AS ref_date,
+               CASE WHEN cp.snapshot_date >= c.active_from THEN cp.r WHEN hn.company_id IS NOT NULL THEN hn.r WHEN cp.company_id IS NOT NULL THEN cp.r
+                    WHEN c.is_da_name THEN STRUCT('Daijob Agent' AS company_type, '採用成功報酬型' AS contract_type_unified, '成果報酬（導入金なし）' AS contract_plan_unified, 'Daijob Agent' AS htdb_service, CAST(NULL AS STRING) AS htdb_application_code)
+               END AS r
+        FROM companies_now c
+        LEFT JOIN ces_pick cp USING (company_id)
+        LEFT JOIN htdb_now hn USING (company_id)
+      )
+      WHERE src IS NOT NULL
+    ),
     -- 枠数の予備（company_profiles_all）。SUM はしない（複数プロファイルに同じ値が載るため MAX）
     limits_all AS (
       SELECT pcm.company_id, MAX(cpa.resume_bank_scout_limit) AS scout_limit, MAX(cpa.job_postiong_limit) AS job_limit
@@ -251,18 +310,19 @@ BEGIN
         AND (k.end_date IS NULL OR k.end_date >= DATE_SUB(c.active_from, INTERVAL 30 DAY))
     ),
     -- Daijob 側から見たサービスと課金（2026-11-04。プランの正）。SF 契約はこれと合うものだけを使う
-    --   サービス: DA（企業名・プロファイル名）→ RPO（rpo_contract）→ 掲載サイトに WA → DJ英/DJ日
-    --   課金: company_profiles.contract_type（採用成功報酬型 = 成果報酬 / 広告掲載型 = 前金 / 無し = 問わない）
+    --   サービス: DA → RPO（どちらも企業種別マスター。無い企業は企業名・プロファイル名 / rpo_contract）→ 掲載サイトに WA → DJ英/DJ日
+    --   課金: 企業種別マスターの契約種別（採用成功報酬型 = 成果報酬 / 広告掲載型 = 前金。無い企業は company_profiles.contract_type、それも無ければ問わない）
     plan_daijob AS (
       SELECT c.company_id,
              CASE
-               WHEN c.is_da_name OR ci.company_type = 'DA' THEN 'DA'
-               WHEN ci.company_type = 'RPO' THEN 'RPO'
+               WHEN c.is_da_name OR COALESCE(ctm.m_type, ci.company_type) = 'DA' THEN 'DA'
+               WHEN COALESCE(ctm.m_type, ci.company_type) = 'RPO' THEN 'RPO'
                WHEN CONCAT(',', UPPER(IFNULL(c.publishing_sites, '')), ',') LIKE '%,WA,%' THEN 'WA'
                WHEN UPPER(IFNULL(c.publishing_sites, '')) LIKE '%DJ%' THEN 'DJ'
              END AS family,
-             CASE ci.dj_contract_type WHEN '採用成功報酬型' THEN TRUE WHEN '広告掲載型' THEN FALSE END AS is_success
-      FROM companies_now c LEFT JOIN company_info ci USING (company_id)
+             -- 課金は企業種別マスターの契約種別（無ければプロファイルの contract_type）。2026-11-30
+             CASE COALESCE(IF(ctm.contract_type_unified IN ('採用成功報酬型', '広告掲載型'), ctm.contract_type_unified, NULL), ci.dj_contract_type) WHEN '採用成功報酬型' THEN TRUE WHEN '広告掲載型' THEN FALSE END AS is_success
+      FROM companies_now c LEFT JOIN company_info ci USING (company_id) LEFT JOIN ctm USING (company_id)
     ),
     plan_pick AS (
       SELECT pd.company_id, pd.family, pd.is_success, p.src, p.service
@@ -316,15 +376,26 @@ BEGIN
            c.internal_name,
            ci.profile_ids,
            IFNULL(ci.profile_count, 0) AS profile_count,
-           -- 企業種別。NW（Network 契約。たまにある特殊な契約）= 直接（プロファイルが無い企業を含む）で企業名に DaijobAgent を含まず、求人枠 0 かつ掲載 0、スカウト枠 0 かつ当月送信 0（2026-10-23）。NW はボードに出さない（Worker 側で除外）
+           -- 企業種別（2026-11-30〜 企業種別マスター基準: ctm.m_type。マスター・働くDB の契約に無い企業だけプロファイルの旧ロジック ci.company_type）。
+           --   DA = 企業名に DaijobAGENT、またはマスターが Daijob Agent。
+           --   NW（Network 契約。たまにある特殊な契約）= 直接（種別が決まらない企業を含む）で企業名に DaijobAgent を含まず、求人枠 0 かつ掲載 0、スカウト枠 0 かつ当月送信 0（2026-10-23）。NW はボードに出さない（Worker 側で除外）
            CASE
-             WHEN c.is_da_name OR ci.company_type = 'DA' THEN 'DA'
-             WHEN (ci.company_type = '直接' OR ci.company_type IS NULL)
+             WHEN c.is_da_name OR COALESCE(ctm.m_type, ci.company_type) = 'DA' THEN 'DA'
+             WHEN COALESCE(ctm.m_type, ci.company_type, '直接') = '直接'
                   AND IFNULL(COALESCE(c.company_job_limit, ci.job_limit_profiles, la.job_limit), 0) = 0 AND IFNULL(aj.n, 0) = 0
                   AND IFNULL(COALESCE(c.company_scout_limit, ci.scout_limit_profiles, la.scout_limit), 0) = 0 AND scur.company_id IS NULL THEN 'NW'
-             ELSE COALESCE(ci.company_type, '不明')
+             ELSE COALESCE(ctm.m_type, ci.company_type, '不明')
            END AS company_type,
+           -- 旧ロジックの企業種別（プロファイルの company_type / rpo_contract / 企業名）。マスターとの差の確認用（画面には出さない）
+           CASE WHEN c.is_da_name OR ci.company_type = 'DA' THEN 'DA' ELSE COALESCE(ci.company_type, '不明') END AS company_type_profiles,
            ci.dj_contract_type,
+           -- 契約種別（広告掲載型 / 採用成功報酬型 / 社内 / 不明）・契約プラン（広告掲載型 / 成果報酬（導入金あり）/ 成果報酬（導入金なし）/ 社内 / 不明）・サービス。企業種別マスター基準
+           COALESCE(ctm.contract_type_unified, ci.dj_contract_type, '不明') AS contract_type_unified,
+           COALESCE(ctm.contract_plan_unified, IF(ci.dj_contract_type = '広告掲載型', '広告掲載型', NULL), '不明') AS contract_plan_unified,
+           ctm.htdb_service,
+           COALESCE(ctm.src, IF(ci.dj_contract_type IS NOT NULL OR ci.company_type IS NOT NULL, 'company_profiles', 'none')) AS contract_source,
+           ctm.ref_date AS contract_source_date,
+           ctm.htdb_application_code AS contract_application_code,
            c.active_from, c.active_to, c.contract_from, c.contract_to,
            c.is_contracted_now, c.contract_state,
            IF(c.active_to IS NULL, NULL, DATE_DIFF(c.active_to, run_date, DAY)) AS days_to_contract_end,
@@ -367,8 +438,8 @@ BEGIN
            uc.Name AS sf_contract_owner_name, uc.email AS sf_contract_owner_email, uc.Position__c AS sf_contract_owner_position, uc.IsActive AS sf_contract_owner_active,
            ac.sales_staff,
            -- DA（企業名に DaijobAGENT）は担当を 'DA' に固定（メールは無し）
-           IF(c.is_da_name OR ci.company_type = 'DA', NULL, CASE owner_source WHEN 'sf_account_owner' THEN ua.email WHEN 'sf_contract_owner' THEN uc.email ELSE ac.sales_staff_email END) AS cs_owner_email_default,
-           IF(c.is_da_name OR ci.company_type = 'DA', 'DA', CASE owner_source WHEN 'sf_account_owner' THEN ua.Name WHEN 'sf_contract_owner' THEN uc.Name ELSE ac.sales_staff END) AS cs_owner_name_default,
+           IF(c.is_da_name OR COALESCE(ctm.m_type, ci.company_type) = 'DA', NULL, CASE owner_source WHEN 'sf_account_owner' THEN ua.email WHEN 'sf_contract_owner' THEN uc.email ELSE ac.sales_staff_email END) AS cs_owner_email_default,
+           IF(c.is_da_name OR COALESCE(ctm.m_type, ci.company_type) = 'DA', 'DA', CASE owner_source WHEN 'sf_account_owner' THEN ua.Name WHEN 'sf_contract_owner' THEN uc.Name ELSE ac.sales_staff END) AS cs_owner_name_default,
            owner_source,
            IFNULL(aj.n, 0) AS active_jobs_now,
            IFNULL(su.scout_unused_json, '[]') AS scout_unused_json,
@@ -378,6 +449,7 @@ BEGIN
     LEFT JOIN company_accounts ca USING (company_id)
     LEFT JOIN scout_unused su USING (company_id)
     LEFT JOIN company_info ci USING (company_id)
+    LEFT JOIN ctm USING (company_id)
     LEFT JOIN limits_all la USING (company_id)
     LEFT JOIN active_jobs_company aj USING (company_id)
     LEFT JOIN scouts_cur scur USING (company_id)
@@ -398,6 +470,7 @@ BEGIN
     SELECT *, run_date AS run_date, CURRENT_TIMESTAMP() AS refreshed_at FROM company_base;
 
     -- 04. cms_contract_snapshot_daily（当日分を入れ直す） -------------------------------------------------
+    -- @prod-only-begin
     DELETE FROM `bq-hgt.dwh.cms_contract_snapshot_daily` WHERE recorded_on = run_date;
     INSERT INTO `bq-hgt.dwh.cms_contract_snapshot_daily`
       (recorded_on, company_id, internal_name, company_name, active_from, active_to, is_contracted, contract_state, scout_limit, job_posting_limit,
@@ -407,6 +480,7 @@ BEGIN
            company_type, industry, plan_name, sf_contract_id, sf_contract_status, sf_contract_end, sf_active_contract, sf_live_won_opp, da_active_profile,
            cs_owner_email_default, cs_owner_name_default, sales_staff, NULL
     FROM company_base;
+    -- @prod-only-end
 
     -- 05. scout_fact: scouts × scout_histories を 1 回で（初回の興味あり返信 = MIN(message_sent_at)） -----------
     CREATE TEMP TABLE scout_fact AS
@@ -431,7 +505,8 @@ BEGIN
     CREATE TEMP TABLE jobs_latest AS
     SELECT job_id, set_id, profile_id, position_name, recorded_on,
            -- 求人の条件（企業ページの「掲載した求人の条件」の円グラフ用。2026-11-02）
-           japanese_level, english_level, occupation, work_location1_area, work_location1_country, work_location1_city, annual_income, annual_income_min
+           japanese_level, english_level, occupation, work_location1_area, work_location1_country, work_location1_city, annual_income, annual_income_min,
+           recruitment_updated_at   -- 求人の更新日（企業ページ「求人ごとの実績」の更新日の列。2026-11-30）
     FROM `bq-hgt.dwh.jobs_all`
     WHERE job_id IS NOT NULL
     QUALIFY ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY recorded_on DESC NULLS LAST) = 1;
@@ -452,10 +527,12 @@ BEGIN
     ),
     titled AS (
       SELECT job_key,
-             ARRAY_AGG(NULLIF(TRIM(position_name), '') IGNORE NULLS ORDER BY rn LIMIT 1)[SAFE_OFFSET(0)] AS job_title
+             ARRAY_AGG(NULLIF(TRIM(position_name), '') IGNORE NULLS ORDER BY rn LIMIT 1)[SAFE_OFFSET(0)] AS job_title,
+             -- 求人の更新日 = 求人キー（日英セット）の中で最も新しい recruitment_updated_at の日付
+             DATE(MAX(recruitment_updated_at)) AS job_updated_on
       FROM ranked GROUP BY 1
     )
-    SELECT r.job_key, t.job_title,
+    SELECT r.job_key, t.job_title, t.job_updated_on,
            IF(NULLIF(TRIM(r.japanese_level), '') IS NULL OR r.japanese_level = '(未選択)', '未設定', TRIM(r.japanese_level)) AS job_japanese_level,
            IF(NULLIF(TRIM(r.english_level), '') IS NULL OR r.english_level = '(未選択)', '未設定', TRIM(r.english_level)) AS job_english_level,
            IFNULL(NULLIF(TRIM(r.occupation), ''), '未設定') AS job_occupation,
@@ -624,6 +701,9 @@ BEGIN
            IF(j.job_key = '(direct)', '企業への直接応募', IFNULL(jt.job_title, CONCAT('求人 ', j.job_key))) AS job_title,
            -- 求人の条件（(direct) は NULL。2026-11-02）
            jt.job_japanese_level, jt.job_english_level, jt.job_occupation, jt.job_location, jt.job_salary_band,
+           -- 求人の更新日（jobs_all.recruitment_updated_at。(direct) は NULL）と、今日掲載中か（active_jobs にある求人キー）。2026-11-30
+           jt.job_updated_on,
+           (SAFE_CAST(j.job_key AS INT64) IN (SELECT DISTINCT COALESCE(set_id, job_id) FROM `bq-hgt.dwh.active_jobs`)) AS is_published_now,
            -- ホットジョブの最新の設定期間（(direct) と設定の無い求人は NULL。2026-11-11）
            jh.hotjob_from, jh.hotjob_to, jh.hotjob_last_seen, jh.hotjob_start_unknown,
            j.job_views, j.applications, j.hires_from_application,
@@ -677,6 +757,7 @@ BEGIN
     WHERE cu.id IS NOT NULL AND LOWER(cu.email) LIKE '%@daijob.com' AND NOT STARTS_WITH(LOWER(cu.email), 'staging+')
       AND cb.company_type IN ('直接', '紹介', '派遣');
 
+    -- @prod-only-begin
     DELETE FROM `bq-hgt.dwh.cms_company_login_daily` WHERE login_date >= DATE_SUB(run_date, INTERVAL login_backfill_days DAY);
     FOR ds IN (SELECT d FROM UNNEST(ga4_datasets) AS d) DO
       EXECUTE IMMEDIATE FORMAT("""
@@ -719,6 +800,7 @@ BEGIN
           HAVING company_id IS NOT NULL
         """, ds.d, ds.d, FORMAT_DATE('%Y%m%d', DATE_SUB(run_date, INTERVAL login_backfill_days DAY)), FORMAT_DATE('%Y%m%d', data_date)), ''));
     END FOR;
+    -- @prod-only-end
 
     CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_company_login`
     OPTIONS (description = '契約企業マネジメントシステム: 企業ごとの CT ログイン要約（最終ログイン・MTD / 30 日 / 90 日のログイン日数）。データは 2026-05-15 以降') AS
@@ -866,6 +948,87 @@ BEGIN
     LEFT JOIN hr ON hr.company_id = g.company_id AND hr.month = g.month AND hr.acct = g.acct
     LEFT JOIN lg ON lg.company_id = g.company_id AND lg.month = g.month;
 
+    -- 11b. cms_company_daily（企業 × アカウント種別 × 日。動きのあった日だけ）: 企業ページの 週別 / 日別 の期間集計と推移（2026-11-30） ------------
+    --   cms_company_monthly と同じ fact・同じ数え方を日付の粒度で持つ（月で足し上げると monthly の同名列に一致する）。
+    --   account_type = '__ALL__' が企業全体。スカウト送信 = 送信日、興味あり返信 = 初回返信日、応募 = 応募日、閲覧 = 閲覧日、
+    --   採用 = 会員 × 企業で重複排除した採用の起点日（応募日 / 興味あり返信日）、st06〜st11 = その日に応募 / 興味あり返信した人の今のステータス別件数
+    CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_company_daily`
+    PARTITION BY DATE_TRUNC(usage_date, MONTH) CLUSTER BY company_id
+    OPTIONS (description = '契約企業マネジメントシステム: 企業 × アカウント種別（__ALL__ = 企業全体）× 日の実績（閲覧・応募・スカウト送信・興味あり返信・採用・応募 / 返信した人の現ステータス別件数）。動きのあった日だけ。13 か月 + 当月。企業ページの 週別 / 日別 用。毎朝 07:45 JST に全件差し替え') AS
+    WITH sc_send AS (
+      SELECT company_id, acct, sent_date AS d, COUNT(*) AS scout_sent
+      FROM scout_fact, UNNEST([account_type, '__ALL__']) AS acct WHERE sent_date >= window_start GROUP BY 1, 2, 3
+    ),
+    sc_reply AS (
+      SELECT company_id, acct, interested_date AS d, COUNT(*) AS interested_by_reply,
+             COUNTIF(application_status = '6.面接調整中') AS s06, COUNTIF(application_status = '7.1stインタビュー') AS s07, COUNTIF(application_status = '8.2ndインタビュー') AS s08,
+             COUNTIF(application_status = '9.3rdインタビュー') AS s09, COUNTIF(application_status = '10.Finalインタビュー') AS s10, COUNTIF(application_status = '11.採用') AS s11
+      FROM scout_fact, UNNEST([account_type, '__ALL__']) AS acct WHERE interested_date >= window_start AND interested_date <= data_date GROUP BY 1, 2, 3
+    ),
+    ap AS (
+      SELECT company_id, acct, app_date AS d, COUNT(*) AS applications,
+             COUNTIF(status = '6.面接調整中') AS a06, COUNTIF(status = '7.1stインタビュー') AS a07, COUNTIF(status = '8.2ndインタビュー') AS a08,
+             COUNTIF(status = '9.3rdインタビュー') AS a09, COUNTIF(status = '10.Finalインタビュー') AS a10, COUNTIF(status = '11.採用') AS a11
+      FROM app_fact, UNNEST([account_type, '__ALL__']) AS acct GROUP BY 1, 2, 3
+    ),
+    vw AS (
+      SELECT company_id, '__ALL__' AS acct, view_date AS d, job_views FROM view_day
+      UNION ALL
+      SELECT company_id, account_type, view_date, job_views FROM view_acct_day
+    ),
+    hr AS (
+      SELECT company_id, '__ALL__' AS acct, origin_date AS d, COUNT(*) AS hires, COUNTIF(via_application) AS hires_from_application, COUNTIF(via_scout) AS hires_from_scout
+      FROM hire_fact WHERE origin_date >= window_start AND origin_date <= data_date GROUP BY 1, 2, 3
+      UNION ALL
+      SELECT company_id, account_type, origin_date, COUNT(*), COUNTIF(via_application), COUNTIF(via_scout)
+      FROM hire_fact_acct WHERE origin_date >= window_start AND origin_date <= data_date GROUP BY 1, 2, 3
+    ),
+    ks AS (
+      SELECT company_id, acct, d FROM sc_send UNION DISTINCT SELECT company_id, acct, d FROM sc_reply UNION DISTINCT SELECT company_id, acct, d FROM ap
+      UNION DISTINCT SELECT company_id, acct, d FROM vw UNION DISTINCT SELECT company_id, acct, d FROM hr
+    )
+    SELECT k.d AS usage_date, k.company_id, k.acct AS account_type,
+           IFNULL(vw.job_views, 0) AS job_views, IFNULL(ap.applications, 0) AS applications,
+           IFNULL(ss.scout_sent, 0) AS scout_sent, IFNULL(sr.interested_by_reply, 0) AS interested_by_reply,
+           IFNULL(hr.hires, 0) AS hires, IFNULL(hr.hires_from_application, 0) AS hires_from_application, IFNULL(hr.hires_from_scout, 0) AS hires_from_scout,
+           IFNULL(ap.a06, 0) + IFNULL(sr.s06, 0) AS st06_interview_adjusting, IFNULL(ap.a07, 0) + IFNULL(sr.s07, 0) AS st07_interview_1st,
+           IFNULL(ap.a08, 0) + IFNULL(sr.s08, 0) AS st08_interview_2nd, IFNULL(ap.a09, 0) + IFNULL(sr.s09, 0) AS st09_interview_3rd,
+           IFNULL(ap.a10, 0) + IFNULL(sr.s10, 0) AS st10_interview_final, IFNULL(ap.a11, 0) + IFNULL(sr.s11, 0) AS st11_hired,
+           CURRENT_TIMESTAMP() AS refreshed_at
+    FROM ks k
+    JOIN company_base cb ON cb.company_id = k.company_id
+    LEFT JOIN sc_send ss ON ss.company_id = k.company_id AND ss.acct = k.acct AND ss.d = k.d
+    LEFT JOIN sc_reply sr ON sr.company_id = k.company_id AND sr.acct = k.acct AND sr.d = k.d
+    LEFT JOIN ap ON ap.company_id = k.company_id AND ap.acct = k.acct AND ap.d = k.d
+    LEFT JOIN vw ON vw.company_id = k.company_id AND vw.acct = k.acct AND vw.d = k.d
+    LEFT JOIN hr ON hr.company_id = k.company_id AND hr.acct = k.acct AND hr.d = k.d
+    WHERE k.d BETWEEN window_start AND data_date;
+
+    -- 11c. cms_company_job_daily（企業 × アカウント種別 × 求人 × 日）: cms_company_job_monthly と同じ数え方の日付版（求人の表・求人フィルタの 週別 / 日別。2026-11-30） ----
+    --   タイトル・条件・掲載期間・更新日は cms_company_job_monthly 側にある（Worker が同じ企業の行を job_key で結合する）
+    CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_company_job_daily`
+    PARTITION BY DATE_TRUNC(usage_date, MONTH) CLUSTER BY company_id, job_key
+    OPTIONS (description = '契約企業マネジメントシステム: 企業 × アカウント種別 × 求人（set_id で日英を 1 件、(direct) = 企業への直接応募）× 日の閲覧数・応募数・応募側の現ステータス別件数。閲覧か応募がある日だけ。企業ページの 週別 / 日別 用。毎朝 07:45 JST に全件差し替え') AS
+    WITH vw AS (
+      SELECT company_id, account_type, CAST(job_key AS STRING) AS job_key, view_date AS d, COUNT(DISTINCT view_id) AS job_views
+      FROM view_raw WHERE job_key IS NOT NULL GROUP BY 1, 2, 3, 4
+    ),
+    ap AS (
+      SELECT company_id, account_type, IF(job_key IS NULL, '(direct)', CAST(job_key AS STRING)) AS job_key, app_date AS d,
+             COUNT(*) AS applications, COUNTIF(status = '11.採用') AS hires_from_application,
+             COUNTIF(status = '6.面接調整中') AS st06_interview_adjusting, COUNTIF(status = '7.1stインタビュー') AS st07_interview_1st,
+             COUNTIF(status = '8.2ndインタビュー') AS st08_interview_2nd, COUNTIF(status = '9.3rdインタビュー') AS st09_interview_3rd,
+             COUNTIF(status = '10.Finalインタビュー') AS st10_interview_final, COUNTIF(status = '11.採用') AS st11_hired
+      FROM app_fact GROUP BY 1, 2, 3, 4
+    )
+    SELECT d AS usage_date, company_id, account_type, job_key,
+           IFNULL(vw.job_views, 0) AS job_views, IFNULL(ap.applications, 0) AS applications, IFNULL(ap.hires_from_application, 0) AS hires_from_application,
+           IFNULL(ap.st06_interview_adjusting, 0) AS st06_interview_adjusting, IFNULL(ap.st07_interview_1st, 0) AS st07_interview_1st,
+           IFNULL(ap.st08_interview_2nd, 0) AS st08_interview_2nd, IFNULL(ap.st09_interview_3rd, 0) AS st09_interview_3rd,
+           IFNULL(ap.st10_interview_final, 0) AS st10_interview_final, IFNULL(ap.st11_hired, 0) AS st11_hired,
+           CURRENT_TIMESTAMP() AS refreshed_at
+    FROM vw FULL OUTER JOIN ap USING (company_id, account_type, job_key, d);
+
     -- 12. cms_company_daily_usage（企業 × 日、前月 + 当月。累積列でペース曲線） -------------------------------------
     CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_company_daily_usage`
     PARTITION BY usage_date CLUSTER BY company_id
@@ -924,17 +1087,18 @@ BEGIN
     FROM app_fact
     GROUP BY 1, 2, 3;
 
+    -- @prod-only-begin
     DELETE FROM `bq-hgt.dwh.cms_status_snapshot_daily` WHERE recorded_on = run_date;
     INSERT INTO `bq-hgt.dwh.cms_status_snapshot_daily` (recorded_on, source, company_id, cohort_month, status, cnt)
     SELECT run_date, 'scout', company_id, cohort_month, application_status, scouts FROM `bq-hgt.dwh.cms_scout_cohort_status`
     UNION ALL
     SELECT run_date, 'application', company_id, cohort_month, status, applications FROM `bq-hgt.dwh.cms_application_cohort_status`;
+    -- @prod-only-end
 
     -- 14. スカウト対象の会員属性（企業 × 送信月 × 属性種別 × 値） ------------------------------------------------
     --   語学・年収帯・年代・職種 12 区分はビュー member_profile_latest を流用（導出ロジックの唯一の定義場所）
-    CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_scout_member_attributes_monthly`
-    CLUSTER BY company_id, attribute_type
-    OPTIONS (description = '契約企業マネジメントシステム: スカウトを送った会員（kind = scout。企業 × 送信月）・求人を閲覧した会員（kind = view。閲覧月）・応募した会員（kind = application。応募月）の属性の内訳（× アカウント種別 × 求人キー（view / application のみ。scout は NULL）× 属性種別 × 値）。scouts = 送信数 / 閲覧数 / 応募数、members = 会員数、interested_scouts = 興味あり返信（view / application は 0）。属性は現在のプロフィール') AS
+    --   attr_long（対象 1 件 × 属性 1 値、日付つき）を 1 回作り、月次（cms_scout_member_attributes_monthly）と日次（cms_member_attributes_daily。2026-11-30）の両方を集計する
+    CREATE TEMP TABLE attr_long AS
     WITH latest_raw AS (
       SELECT member_id, member_category, country_of_residence, experienced_occupation, desired_occupation, desired_annual_income_yen
       FROM `bq-hgt.dwh.member_details`
@@ -942,20 +1106,20 @@ BEGIN
     ),
     -- 対象: スカウト（送信月）・求人閲覧（閲覧月。2026-10-27 追加）・応募（応募月。2026-10-30 追加）。account_type はアカウント種別（企業ページの切替用）
     subj AS (
-      SELECT 'scout' AS kind, sf.company_id, sf.account_type, sf.sent_month, CAST(sf.scout_id AS STRING) AS subj_id, sf.member_id, sf.interested_date IS NOT NULL AS interested, CAST(NULL AS STRING) AS job_key
+      SELECT 'scout' AS kind, sf.company_id, sf.account_type, sf.sent_date AS subj_date, CAST(sf.scout_id AS STRING) AS subj_id, sf.member_id, sf.interested_date IS NOT NULL AS interested, CAST(NULL AS STRING) AS job_key
       FROM scout_fact sf
       WHERE sf.sent_month >= window_start
       UNION ALL
-      SELECT 'view', v.company_id, v.account_type, DATE_TRUNC(v.view_date, MONTH), CAST(v.view_id AS STRING), v.member_id, FALSE, CAST(v.job_key AS STRING)
+      SELECT 'view', v.company_id, v.account_type, v.view_date, CAST(v.view_id AS STRING), v.member_id, FALSE, CAST(v.job_key AS STRING)
       FROM view_raw v
       WHERE v.member_id IS NOT NULL
       UNION ALL
-      SELECT 'application', a.company_id, a.account_type, a.app_month, CAST(a.application_id AS STRING), a.member_id, FALSE, IF(a.job_key IS NULL, '(direct)', CAST(a.job_key AS STRING))
+      SELECT 'application', a.company_id, a.account_type, a.app_date, CAST(a.application_id AS STRING), a.member_id, FALSE, IF(a.job_key IS NULL, '(direct)', CAST(a.job_key AS STRING))
       FROM app_fact a
       WHERE a.member_id IS NOT NULL
     ),
     sm AS (
-      SELECT s.kind, s.company_id, s.account_type, s.job_key, s.sent_month, s.subj_id AS scout_id, s.member_id, s.interested,
+      SELECT s.kind, s.company_id, s.account_type, s.job_key, s.subj_date, s.subj_id AS scout_id, s.member_id, s.interested,
              v.japanese_level, v.english_level, v.last_occupation AS last_occupation_group, v.annual_income_range AS current_income_range, v.age_group,
              r.member_category, r.country_of_residence, r.experienced_occupation, r.desired_occupation, r.desired_annual_income_yen
       FROM subj s
@@ -963,38 +1127,78 @@ BEGIN
       LEFT JOIN latest_raw r USING (member_id)
     ),
     long AS (
-      SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'japanese_level' AS attribute_type, IFNULL(japanese_level, '(未入力)') AS attribute_value FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'english_level', IFNULL(english_level, '(未入力)') FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'residence_prefecture',
+      SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'japanese_level' AS attribute_type, IFNULL(japanese_level, '(未入力)') AS attribute_value FROM sm
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'english_level', IFNULL(english_level, '(未入力)') FROM sm
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'residence_prefecture',
         CASE
           WHEN country_of_residence IS NULL OR TRIM(country_of_residence) = '' THEN '(未入力)'
           WHEN NOT STARTS_WITH(country_of_residence, '日本') THEN '日本以外'
           ELSE COALESCE(NULLIF(REGEXP_EXTRACT(country_of_residence, r'^日本[\s\x{3000}]+(\S+)'), ''), '日本（都道府県不明）')
         END FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'last_occupation_group', IFNULL(last_occupation_group, '(未入力)') FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'current_income_range', IFNULL(current_income_range, '(未入力)') FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'desired_income_range',
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'last_occupation_group', IFNULL(last_occupation_group, '(未入力)') FROM sm
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'current_income_range', IFNULL(current_income_range, '(未入力)') FROM sm
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'desired_income_range',
         CASE WHEN SAFE_CAST(desired_annual_income_yen AS FLOAT64) IS NULL OR SAFE_CAST(desired_annual_income_yen AS FLOAT64) <= 0 THEN '(未入力)'
              WHEN SAFE_CAST(desired_annual_income_yen AS FLOAT64) <= 3000000 THEN '300万円以下'
              WHEN SAFE_CAST(desired_annual_income_yen AS FLOAT64) <= 5000000 THEN '301万円〜500万円'
              WHEN SAFE_CAST(desired_annual_income_yen AS FLOAT64) <= 8000000 THEN '501万円〜800万円'
              ELSE '801万円以上' END FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'member_category', IFNULL(member_category, '(未入力)') FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'target_flag',
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'member_category', IFNULL(member_category, '(未入力)') FROM sm
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'target_flag',
         CASE WHEN member_category IN ('A', 'B', 'C', 'I') THEN 'ターゲット' WHEN member_category IS NULL OR member_category = '' THEN '(未入力)' ELSE 'ターゲット外' END FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'age_group', IFNULL(age_group, '(未入力)') FROM sm
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'experienced_occupation', occ
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'age_group', IFNULL(age_group, '(未入力)') FROM sm
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'experienced_occupation', occ
         FROM sm, UNNEST(IF(experienced_occupation IS NULL OR TRIM(experienced_occupation) = '', ['(未入力)'],
           ARRAY(SELECT DISTINCT TRIM(SPLIT(x, ' - ')[SAFE_OFFSET(0)]) FROM UNNEST(SPLIT(experienced_occupation, ',')) x WHERE TRIM(x) != ''))) AS occ
-      UNION ALL SELECT kind, company_id, account_type, job_key, sent_month, scout_id, member_id, interested, 'desired_occupation', occ
+      UNION ALL SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, 'desired_occupation', occ
         FROM sm, UNNEST(IF(desired_occupation IS NULL OR TRIM(desired_occupation) = '', ['(未入力)'],
           ARRAY(SELECT DISTINCT TRIM(SPLIT(x, ' - ')[SAFE_OFFSET(0)]) FROM UNNEST(SPLIT(desired_occupation, ',')) x WHERE TRIM(x) != ''))) AS occ
     )
-    SELECT company_id, sent_month, kind, account_type, job_key, attribute_type, attribute_value,
+    SELECT kind, company_id, account_type, job_key, subj_date, scout_id, member_id, interested, attribute_type, attribute_value FROM long;
+
+    CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_scout_member_attributes_monthly`
+    CLUSTER BY company_id, attribute_type
+    OPTIONS (description = '契約企業マネジメントシステム: スカウトを送った会員（kind = scout。企業 × 送信月）・求人を閲覧した会員（kind = view。閲覧月）・応募した会員（kind = application。応募月）の属性の内訳（× アカウント種別 × 求人キー（view / application のみ。scout は NULL）× 属性種別 × 値）。scouts = 送信数 / 閲覧数 / 応募数、members = 会員数、interested_scouts = 興味あり返信（view / application は 0）。属性は現在のプロフィール') AS
+    SELECT company_id, DATE_TRUNC(subj_date, MONTH) AS sent_month, kind, account_type, job_key, attribute_type, attribute_value,
            COUNT(DISTINCT scout_id) AS scouts, COUNT(DISTINCT member_id) AS members,
            COUNT(DISTINCT IF(interested, scout_id, NULL)) AS interested_scouts, CURRENT_TIMESTAMP() AS refreshed_at
-    FROM long
+    FROM attr_long
     GROUP BY 1, 2, 3, 4, 5, 6, 7;
+
+    -- 14b. cms_member_attributes_daily: 上と同じ内訳の日付版（企業ページの 週別 / 日別 の円グラフ用。2026-11-30）
+    --   画面に出す 8 属性だけ（last_occupation_group / member_category / target_flag は持たない）。会員数（distinct）は日をまたいで足せないので持たない。
+    --   日付でパーティション（期間で読む量を絞る）、company_id でクラスタ
+    CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_member_attributes_daily`
+    PARTITION BY usage_date CLUSTER BY company_id, attribute_type
+    OPTIONS (description = '契約企業マネジメントシステム: cms_scout_member_attributes_monthly の日付版（usage_date = 送信日 / 閲覧日 / 応募日）。画面に出す 8 属性だけ。scouts = 送信数 / 閲覧数 / 応募数、interested_scouts = 興味あり返信。属性は現在のプロフィール。企業ページの 週別 / 日別 用') AS
+    SELECT company_id, subj_date AS usage_date, kind, account_type, job_key, attribute_type, attribute_value,
+           COUNT(DISTINCT scout_id) AS scouts, COUNT(DISTINCT IF(interested, scout_id, NULL)) AS interested_scouts, CURRENT_TIMESTAMP() AS refreshed_at
+    FROM attr_long
+    WHERE attribute_type IN ('japanese_level', 'english_level', 'residence_prefecture', 'experienced_occupation', 'desired_occupation', 'current_income_range', 'desired_income_range', 'age_group')
+      AND subj_date BETWEEN window_start AND data_date
+    GROUP BY 1, 2, 3, 4, 5, 6, 7;
+
+    -- 14c. cms_scout_unused_monthly: スカウト未利用の記録（対象月 × 企業 = 1 行）。登録ページのダッシュボード（理由の月別推移・構成比・登録数）用（2026-11-30）
+    --   元: scout_unused_companies_monthly（シート取込 + アプリの登録 match_method = 'app'）。同じ企業の複数プロファイルの行は 1 つにまとめ、
+    --   アプリの行 → 理由のある行 → 取込の新しい行 の順で 1 行を選ぶ。company_id の無い行（突合できなかったシートの行）はプロファイル / 企業名で 1 件と数える。
+    --   理由の区分が今の 8 区分になった 2024-05 以降だけ（2024-04 は旧区分）。company_type / contract_plan_unified は今日の値（契約企業マスタに無い企業は NULL）
+    CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_scout_unused_monthly`
+    CLUSTER BY month
+    OPTIONS (description = '契約企業マネジメントシステム: スカウト未利用の記録（対象月 × 企業 = 1 行。理由・CS 担当・出所 sheet / app）。2024-05 以降。スカウト未利用ページのダッシュボード用。毎朝 07:45 JST に全件差し替え') AS
+    SELECT u.month, FORMAT_DATE('%Y-%m', u.month) AS month_ym, u.entity_key, u.company_id, u.company_name,
+           NULLIF(TRIM(u.sales_rep), '') AS sales_rep, NULLIF(TRIM(u.unused_reason), '') AS unused_reason, u.source,
+           cb.company_type, cb.contract_plan_unified,
+           CURRENT_TIMESTAMP() AS refreshed_at
+    FROM (
+      SELECT DATE_TRUNC(target_month, MONTH) AS month,
+             COALESCE(CAST(company_id AS STRING), CONCAT('p', CAST(profile_id AS STRING)), CONCAT('n:', IFNULL(company_name, IFNULL(profile_name_ja, '')))) AS entity_key,
+             company_id, company_name, sales_rep, unused_reason, IF(match_method = 'app', 'app', 'sheet') AS source, loaded_at, match_method
+      FROM `bq-hgt.dwh.scout_unused_companies_monthly`
+      WHERE target_month >= DATE '2024-05-01'
+    ) u
+    LEFT JOIN company_base cb USING (company_id)
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY u.month, u.entity_key ORDER BY IF(u.match_method = 'app', 0, 1), IF(NULLIF(TRIM(u.unused_reason), '') IS NULL, 1, 0), u.loaded_at DESC) = 1;
+
 
     -- 15. 業界ベンチマーク（月 × 業種 × 企業種別 × 指標。__ALL__ のロールアップ行付き） -----------------------------
     CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_industry_benchmark_monthly`

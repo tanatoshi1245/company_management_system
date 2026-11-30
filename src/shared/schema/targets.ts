@@ -1,13 +1,20 @@
 import { z } from 'zod';
+import { getLang } from '../i18n/lang';
 
 /** 契約時に登録する月別の目標（D1 company_targets）。null = 未設定 */
 export const TARGET_METRICS = ['scout_sent', 'interested', 'applications', 'views', 'hires'] as const;
 export type TargetMetric = (typeof TARGET_METRICS)[number];
 export const TARGET_METRIC_LABEL: Record<TargetMetric, string> = { scout_sent: 'スカウト送信', interested: '興味あり返信', applications: '応募', views: '求人閲覧', hires: '採用' };
+const TARGET_METRIC_EN: Record<TargetMetric, string> = { scout_sent: 'Scouts sent', interested: '"Interested" replies', applications: 'Applications', views: 'Job views', hires: 'Hires' };
+/** 目標の項目の表示名（今の言語。画面ではこちらを使う） */
+export const targetMetricLabel = (k: TargetMetric): string => (getLang() === 'en' ? TARGET_METRIC_EN[k] : TARGET_METRIC_LABEL[k]) ?? k;
 
 export const STAGE_TARGET_KEYS = ['screening', 'interview', 'offer'] as const;
 export type StageTargetKey = (typeof STAGE_TARGET_KEYS)[number];
 export const STAGE_TARGET_LABEL: Record<StageTargetKey, string> = { screening: '書類選考', interview: '面接', offer: '内定' };
+const STAGE_TARGET_EN: Record<StageTargetKey, string> = { screening: 'Document screening', interview: 'Interviews', offer: 'Offers' };
+/** 選考段階の目標の表示名（今の言語） */
+export const stageTargetLabel = (k: StageTargetKey): string => (getLang() === 'en' ? STAGE_TARGET_EN[k] : STAGE_TARGET_LABEL[k]) ?? k;
 
 const count = (max: number) => z.number().int().min(0).max(max).nullable();
 
@@ -91,6 +98,9 @@ export const AuditListResponseSchema = z.object({ rows: z.array(AuditEntrySchema
 export const PLAN_DEFAULT_METRICS = ['scout_sent', 'applications', 'interested', 'views', 'hires', 'stage_screening', 'stage_interview', 'stage_offer'] as const;
 export type PlanDefaultMetric = (typeof PLAN_DEFAULT_METRICS)[number];
 export const PLAN_DEFAULT_LABEL: Record<PlanDefaultMetric, string> = { scout_sent: 'スカウト送信', interested: '興味あり返信', applications: '応募', views: '求人閲覧', hires: '採用', stage_screening: '書類選考', stage_interview: '面接', stage_offer: '内定' };
+const PLAN_DEFAULT_EN: Record<PlanDefaultMetric, string> = { scout_sent: 'Scouts sent', interested: '"Interested" replies', applications: 'Applications', views: 'Job views', hires: 'Hires', stage_screening: 'Document screening', stage_interview: 'Interviews', stage_offer: 'Offers' };
+/** プラン既定値の項目の表示名（今の言語） */
+export const planDefaultLabel = (k: PlanDefaultMetric): string => (getLang() === 'en' ? PLAN_DEFAULT_EN[k] : PLAN_DEFAULT_LABEL[k]) ?? k;
 export const PlanDefaultValuesSchema = z
   .object({ scout_sent: count(1_000_000), applications: count(1_000_000), interested: count(1_000_000), views: count(10_000_000), hires: count(100_000), stage_screening: count(100_000), stage_interview: count(100_000), stage_offer: count(100_000) })
   .partial()

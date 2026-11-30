@@ -1,7 +1,11 @@
 import { rate } from './utilization';
+import { getLang } from '../i18n/lang';
 
 export type PaceStatus = 'na' | 'early' | 'behind' | 'watch' | 'on' | 'ahead';
 export const PACE_LABEL: Record<PaceStatus, string> = { na: '枠なし', early: '判定前', behind: '遅れ', watch: '注意', on: '順調', ahead: '前倒し' };
+const PACE_LABEL_EN: Record<PaceStatus, string> = { na: 'No quota', early: 'Too early to judge', behind: 'Behind', watch: 'Caution', on: 'On track', ahead: 'Ahead' };
+/** ペースの表示名（表示言語に従う。画面ではこちらを使う） */
+export const paceLabel = (s: PaceStatus): string => (getLang() === 'en' ? PACE_LABEL_EN[s] : PACE_LABEL[s]);
 
 export interface PaceInput {
   /** 当月の送信数（枠の期間が契約なら契約開始からの累計） */

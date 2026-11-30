@@ -51,3 +51,26 @@ WHERE scout_unused_json LIKE CONCAT('%"month":"', @month, '"%')`,
     params: [p.str('month', month)],
   };
 }
+
+/** ダッシュボード用: スカウト未利用の記録（対象月 × 企業 = 1 行。2024-05 以降）。マート cms_scout_unused_monthly（約 2,700 行） */
+export function scoutUnusedStatsQuery(): BuiltQuery {
+  return {
+    label: 'scout_unused_stats',
+    sql: `
+SELECT month_ym, entity_key, CAST(company_id AS STRING) AS company_id, sales_rep, unused_reason, source, company_type, contract_plan_unified
+FROM \`bq-hgt.dwh.cms_scout_unused_monthly\`
+ORDER BY month_ym, entity_key`,
+    params: [],
+  };
+}
+
+/** D1 にだけある（まだマートに入っていない）登録に CS 担当・企業種別・契約プランを付けるための一覧 */
+export function companyOwnersQuery(): BuiltQuery {
+  return {
+    label: 'company_owners',
+    sql: `
+SELECT CAST(company_id AS STRING) AS company_id, cs_owner_name_default, company_type, contract_plan_unified
+FROM \`bq-hgt.dwh.cms_company_master\``,
+    params: [],
+  };
+}

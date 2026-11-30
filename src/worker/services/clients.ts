@@ -1,6 +1,7 @@
 import { BqError, RestBqClient, type BqClient } from '../bq/client';
 import { MockBqClient } from '../bq/mockClient';
 import { isMock, type Env } from '../env';
+import { martEnvOf } from '../../shared/marts';
 
 /** BigQuery クライアント。BQ_MOCK=1 ならフィクスチャ、鍵が無ければ noCredentials（画面に設定手順を案内） */
 export function makeClient(env: Env): BqClient {
@@ -14,5 +15,5 @@ export function makeClient(env: Env): BqClient {
       500,
     );
   }
-  return new RestBqClient({ project: env.BQ_PROJECT, location: env.BQ_LOCATION, saKey: key });
+  return new RestBqClient({ project: env.BQ_PROJECT, location: env.BQ_LOCATION, saKey: key, martEnv: martEnvOf(env.MART_ENV) });
 }

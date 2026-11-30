@@ -1,6 +1,7 @@
-// 複製元: sales_dashboard_IS-FS_ver2（営業行動モニタリング）の同名ファイル。変更なし。
+// 複製元: sales_dashboard_IS-FS_ver2（営業行動モニタリング）の同名ファイル。変更点: 閉じるボタンの読み上げ名を表示言語に従わせた。
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { t as tUi } from './locale';
 
 interface Props {
   title: string;
@@ -35,7 +36,7 @@ export function Modal({ title, onClose, children }: Props) {
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="modal-close" aria-label="閉じる" onClick={onClose}>
+          <button type="button" className="modal-close" aria-label={tUi().close} onClick={onClose}>
             ×
           </button>
         </div>

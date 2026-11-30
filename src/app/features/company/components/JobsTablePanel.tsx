@@ -5,11 +5,16 @@ import { HOTJOB_RECORD_START } from '../../../../shared/labels';
 import { Help } from '../../../components/ui/Help';
 import { Notice } from '../../../components/ui/Notice';
 import { Skeleton } from '../../../components/ui/Skeleton';
-import { fmtInt, fmtMd } from '../../../lib/format';
+import { Chip } from '../../../components/ui/Chip';
+import { fmtInt, fmtMd, fmtYmd } from '../../../lib/format';
+import { tc } from '../../../i18n/common';
+import { t as tCompany } from '../locale';
 
+/** 求人の表示名。「企業への直接応募」（マートの固定の題）は表示言語に合わせる */
 export function jobLabelOf(r: JobRow | null | undefined, key: string): string {
-  if (r) return r.title;
-  return key === 'direct' ? '企業への直接応募' : `求人 ${key}`;
+  const t = tCompany().jobTable;
+  if (r) return r.direct ? t.direct : r.title;
+  return key === 'direct' ? t.direct : t.jobN(key);
 }
 
 /**
@@ -18,89 +23,98 @@ export function jobLabelOf(r: JobRow | null | undefined, key: string): string {
  */
 export function hotJobLabel(h: JobHot | null, dataDate: string): { text: string; title: string } | null {
   if (!h) return null;
+  const t = tCompany().jobTable;
   const endedEarly = h.lastSeen < h.to && h.lastSeen < dataDate;
   const end = endedEarly ? h.lastSeen : h.to;
   const text = h.from ? `${fmtMd(h.from)} ~ ${fmtMd(end)}` : `~${fmtMd(end)}`;
-  const title = [h.startUnknown ? `${HOTJOB_RECORD_START} の記録開始時点で設定済み（開始日は不明）` : `開始 ${h.from}（観測の前日）`, `期限 ${h.to}`, endedEarly ? `${h.lastSeen} を最後に観測されず（期限前に外れた / 求人が非アクティブ化）` : null].filter(Boolean).join('。');
+  const title = [h.startUnknown ? t.hotUnknownStart(HOTJOB_RECORD_START) : t.hotStart(h.from ?? ''), t.hotDue(h.to), endedEarly ? t.hotEndedEarly(h.lastSeen) : null].filter(Boolean).join(t.hotSep);
   return { text, title };
 }
 
-/** 求人タイトルの部分一致（NFKC・小文字・空白除去）。空の検索は全件 */
-export function filterJobRows(rows: JobRow[], q: string): JobRow[] {
+/** 求人タイトルの部分一致（NFKC・小文字・空白除去）と「掲載中のみ」（今日掲載中 = live）。空の検索は全件 */
+export function filterJobRows(rows: JobRow[], q: string, liveOnly = false): JobRow[] {
   const n = normalizeQuery(q);
-  return n ? rows.filter((r) => normalizeQuery(r.title).includes(n)) : rows;
+  return rows.filter((r) => (!liveOnly || r.live) && (!n || normalizeQuery(r.title).includes(n)));
 }
 
 /**
  * 求人単位の表（期間中の閲覧件数・応募件数。閲覧の多い順）と求人フィルタ。
  * 表の上のテキスト検索で入力のたびに表の行とプルダウンの選択肢が絞られる（予測絞り込み。URL には持たない）。
+ * 「掲載中のみ」は今日掲載されている求人だけに絞る（URL の live=1）。更新日 = 求人の最終更新日（2026-11-30〜）。
  * 行クリックか上のプルダウンで求人を選ぶと、同じタブのカード・推移・円グラフと選考状況がその求人の分になる
  */
-export function JobsTablePanel({ jobs, state, errorCode, selected, onSelect, range, dataDate }: { jobs: JobsResponse | null; state: 'loading' | 'error' | 'ready'; errorCode: string | null; selected: string; onSelect: (key: string) => void; range: string; dataDate: string }) {
+export function JobsTablePanel({ jobs, state, errorCode, selected, onSelect, range, dataDate, liveOnly = false, onLiveOnly }: { jobs: JobsResponse | null; state: 'loading' | 'error' | 'ready'; errorCode: string | null; selected: string; onSelect: (key: string) => void; range: string; dataDate: string; liveOnly?: boolean; onLiveOnly?: (v: boolean) => void }) {
+  const t = tCompany().jobTable;
+  const c0 = tc();
   const rows = jobs?.rows ?? [];
   const [q, setQ] = useState('');
-  const shown = useMemo(() => filterJobRows(rows, q), [rows, q]);
+  const shown = useMemo(() => filterJobRows(rows, q, liveOnly), [rows, q, liveOnly]);
   const current = rows.find((r) => r.key === selected) ?? null;
-  const searching = normalizeQuery(q).length > 0;
+  const narrowing = normalizeQuery(q).length > 0 || liveOnly;
+  const liveCount = useMemo(() => rows.filter((r) => r.live).length, [rows]);
   return (
-    <section className="card" aria-label="求人ごとの実績" data-testid="jobs-table">
+    <section className="card" aria-label={t.title} data-testid="jobs-table">
       <div className="card-head">
         <h2>
-          求人ごとの実績 <Help text="選択期間に閲覧か応募があった求人（日英のセットは 1 件。「企業への直接応募」は求人を指定しない応募）。閲覧件数の多い順。行を選ぶと、このタブのカード・推移・円グラフと選考状況がその求人の分になる（スカウトは求人に紐付かないので変わらない）。Hot Job 期間 = ホットジョブ（上位表示）の設定期間のうち直近 13 か月に掛かる最新の 1 つ（「開始 ~ 期限」。開始日は毎朝の観測の前日で、記録開始 2026-11-11 より前からの設定は開始日が分からないので「~期限」だけ。期限より前に外れていれば最後に観測した日まで。延長は新しい期限で 1 つにまとめる。マウスオーバーで詳細）" />
+          {t.title} <Help text={t.help} />
         </h2>
         <span className="lead">
-          {range} の分{rows.length ? `・${searching ? `${fmtInt(rows.length)} 件中 ${fmtInt(shown.length)} 件` : `${fmtInt(rows.length)} 件`}` : ''}
+          {c0.ofPeriod(range)}
+          {rows.length ? (narrowing ? t.countShown(fmtInt(rows.length), fmtInt(shown.length)) : t.countAll(fmtInt(rows.length))) : ''}
         </span>
         <div className="job-filter">
-          <input type="search" className="ctl" placeholder="求人タイトルで検索" aria-label="求人タイトルで検索" value={q} onChange={(e) => setQ(e.target.value)} disabled={!rows.length} />
-          <label htmlFor="job-filter">求人</label>
-          <select id="job-filter" className="ctl" value={selected} onChange={(e) => onSelect(e.target.value)} aria-label="求人フィルタ" disabled={!rows.length && !selected}>
-            <option value="">すべて</option>
+          <Chip label={t.liveOnly} on={liveOnly} onClick={() => onLiveOnly?.(!liveOnly)} count={liveCount} disabled={!rows.length && !liveOnly} title={t.liveOnlyTitle} />
+          <input type="search" className="ctl" placeholder={t.searchPlaceholder} aria-label={t.searchPlaceholder} value={q} onChange={(e) => setQ(e.target.value)} disabled={!rows.length} />
+          <label htmlFor="job-filter">{t.jobLabel}</label>
+          <select id="job-filter" className="ctl" value={selected} onChange={(e) => onSelect(e.target.value)} aria-label={t.filterAria} disabled={!rows.length && !selected}>
+            <option value="">{c0.all}</option>
             {shown.map((r) => (
               <option key={r.key} value={r.key}>
-                {r.title}
+                {jobLabelOf(r, r.key)}
               </option>
             ))}
-            {current && !shown.includes(current) ? <option value={selected}>{current.title}（検索外）</option> : null}
-            {selected && !current ? <option value={selected}>{jobLabelOf(null, selected)}（期間内にデータなし）</option> : null}
+            {current && !shown.includes(current) ? <option value={selected}>{t.outOfSearch(jobLabelOf(current, selected))}</option> : null}
+            {selected && !current ? <option value={selected}>{t.noDataInPeriod(jobLabelOf(null, selected))}</option> : null}
           </select>
           {selected ? (
             <button type="button" className="btn ghost sm" onClick={() => onSelect('')}>
-              解除
+              {t.reset}
             </button>
           ) : null}
         </div>
       </div>
       {state === 'error' ? (
-        <Notice tone="warn">{errorCode === 'bq' ? '求人単位のデータを読めません。BigQuery の表 cms_company_job_monthly への読み取り権限（README の「次にユーザーが行う作業」8）が付くと表示されます' : '求人単位のデータを取得できませんでした'}</Notice>
+        <Notice tone="warn">{errorCode === 'bq' ? t.errBq : t.err}</Notice>
       ) : state === 'loading' && !jobs ? (
         <Skeleton variant="row" rows={4} />
       ) : shown.length ? (
         <div className="table-wrap">
-          <table className="data compact jobs" aria-label="求人ごとの実績の表">
+          <table className="data compact jobs" aria-label={t.tableAria}>
             <thead>
               <tr>
-                <th>求人タイトル</th>
-                <th>掲載期間</th>
-                <th className="num">閲覧件数</th>
-                <th className="num">応募件数</th>
-                <th className="hot">Hot Job 期間</th>
+                <th>{t.col.title}</th>
+                <th>{t.col.period}</th>
+                <th>{t.col.updated}</th>
+                <th className="num">{t.col.views}</th>
+                <th className="num">{t.col.apps}</th>
+                <th className="hot">{t.col.hot}</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={r.key} aria-selected={selected === r.key} onClick={() => onSelect(selected === r.key ? '' : r.key)} tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ' ? (e.preventDefault(), onSelect(selected === r.key ? '' : r.key)) : undefined)} title={r.title}>
-                  <td className="title">{r.title}</td>
-                  <td className="nowrap muted small">{r.publishFrom ? `${fmtMd(r.publishFrom)}〜${r.publishTo ? fmtMd(r.publishTo) : '掲載中'}` : '–'}</td>
-                  <td className="num">{r.direct ? <span className="muted">–</span> : fmtInt(r.views)}</td>
+                <tr key={r.key} aria-selected={selected === r.key} data-live={r.live ? '1' : '0'} onClick={() => onSelect(selected === r.key ? '' : r.key)} tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ' ? (e.preventDefault(), onSelect(selected === r.key ? '' : r.key)) : undefined)} title={jobLabelOf(r, r.key)}>
+                  <td className="title">{jobLabelOf(r, r.key)}</td>
+                  <td className="nowrap muted small">{r.publishFrom ? `${fmtMd(r.publishFrom)}${c0.rangeSep}${r.publishTo ? fmtMd(r.publishTo) : r.live ? t.live : ''}` : r.live ? t.live : c0.none}</td>
+                  <td className="nowrap muted small updated">{r.updatedOn ? fmtYmd(r.updatedOn) : c0.none}</td>
+                  <td className="num">{r.direct ? <span className="muted">{c0.none}</span> : fmtInt(r.views)}</td>
                   <td className="num">{fmtInt(r.apps)}</td>
                   <td className="nowrap hot">
                     {(() => {
-                      const h = hotJobLabel(r.hot, dataDate);
-                      return h ? (
-                        <span title={h.title}>{h.text}</span>
+                      const hot = hotJobLabel(r.hot, dataDate);
+                      return hot ? (
+                        <span title={hot.title}>{hot.text}</span>
                       ) : (
-                        <span className="muted">–</span>
+                        <span className="muted">{c0.none}</span>
                       );
                     })()}
                   </td>
@@ -110,9 +124,9 @@ export function JobsTablePanel({ jobs, state, errorCode, selected, onSelect, ran
           </table>
         </div>
       ) : rows.length ? (
-        <div className="empty">「{q}」に一致する求人はありません</div>
+        <div className="empty">{normalizeQuery(q).length ? t.emptySearch(q) : t.emptyLive}</div>
       ) : (
-        <div className="empty">この期間に閲覧・応募のあった求人はありません</div>
+        <div className="empty">{t.empty}</div>
       )}
     </section>
   );

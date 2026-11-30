@@ -20,3 +20,11 @@
 .chart-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--ink-soft); margin: 6px 0 0; }
 .chart-legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -2px; }
 .chart-table { margin-top: 8px; }
+/* 横棒の一覧（HBarList）: 項目名 / 棒（先端だけ角丸・最大 16px）/ 値 */
+.hbar-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.hbar-list li { display: grid; grid-template-columns: minmax(72px, 28%) 1fr auto; align-items: center; gap: 8px; font-size: 12px; }
+.hbar-list .lbl { color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-list .track { height: 14px; background: transparent; border-left: 1px solid var(--axis); }
+.hbar-list .fill { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
+.hbar-list .val { color: var(--ink); font-weight: 600; min-width: 28px; text-align: right; }
+.hbar-list li:hover .fill { opacity: 0.8; }

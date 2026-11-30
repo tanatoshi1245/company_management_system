@@ -21,6 +21,8 @@ status: active
 | GET /api/companies/:id | session | :id `^\d{1,12}$`, ?month=, ?refresh=1 | 1 社の詳細（`CompanyDetailResponse`。アカウント種別ごとの月次・求人一覧を含む。無ければ 404） | 上記（cms_company_monthly は `account_type = '__ALL__'` と種別の行）+ cms_company_daily_usage, cms_scout_cohort_status, cms_application_cohort_status |
 | GET /api/companies/:id/attributes | session | ?from=YYYY-MM&to=YYYY-MM（窓内、from <= to）, ?account=直接\|紹介\|派遣（許可リスト）, ?job=<set_id\|job_id\|direct>, ?refresh=1 | 会員属性の内訳（`AttributesResponse`。期間・アカウント種別・求人で BQ 側に集約。Cache API） | cms_scout_member_attributes_monthly |
 | GET /api/companies/:id/jobs | session | ?from&to（同上）, ?account=, ?job=, ?refresh=1 | 求人ごとの期間集計（`JobsResponse`。閲覧の多い順。行に求人の条件 `cond` と Hot Job 期間 `hot`（直接応募は null）。job 指定でその求人の月次も。Cache API）。表への権限が無ければ 502（code: bq） | cms_company_job_monthly |
+| GET /api/companies/:id/series | session | ?from=YYYY-MM-DD&to=YYYY-MM-DD（窓の最初の月の 1 日〜今日、from <= to）, ?grain=day\|week（day は最大 93 日）, ?account=, ?job=, ?refresh=1 | 週別 / 日別の実績（`SeriesResponse`。連続のバケツ・0 埋め。週は月曜始まり。job 指定で 閲覧 / 応募 / 選考ステータスがその求人の分） | cms_company_daily, cms_company_job_daily（2026-11-30〜） |
+| GET /api/scout-unused/stats | session | — | スカウト未利用の集計（`ScoutUnusedStatsResponse`。月 × 理由 × CS 担当 × 企業種別 × 契約プラン の企業数。2024-05 以降） | cms_scout_unused_monthly, cms_company_master + D1 scout_unused_entries（最新の登録を重ねる。2026-11-30〜） |
 | GET /api/targets | session | ?month= | 月の目標（全企業、D1 のみ） | D1 company_targets |
 | GET /api/companies/:id/targets | session | ?from=&to=（既定 −13〜+12 か月） | 企業の目標 | D1 company_targets |
 | GET /api/companies/:id/targets/history | session | ?limit=（≤200） | 監査ログ | D1 audit_log |
@@ -52,6 +54,10 @@ status: active
 | POST /api/ai/scout/models/:id/rollback | verified + 管理者 + 同一オリジン | `{version}`（strict。無い版は 404、いまの版は 409） | `ScoutModelsResponse` | D1 ai_scout_models・ai_scout_model_versions + audit_log |
 
 `/api` の外に AI 機能の入口は無い（以前の `/hook/ai/*` は 2026-11-27 に無くした。`/hook/` は未ログインで 401、ログイン済みでも 404）。週次の cron（`src/worker/index.ts` の `scheduled`。月曜 05:00 JST）が、`POST /api/ai/scout/tune` と同じ処理を実行する。詳しくは [`src/worker/ai/README.md`](../ai/README.md)。
+
+`/attributes` と `/jobs` の `from` / `to` は、月（`YYYY-MM`。月別）か日付（`YYYY-MM-DD`。週別 / 日別。日付版のマートを読む）のどちらか（混在は 400。2026-11-30〜）。
+
+テスト環境（`MART_ENV=staging`）はマートを `cms_stg_*` から読み、BigQuery への書き込み（スカウト未利用の MERGE）をしない（D1 にだけ保存し、反映済みとして扱う）。
 
 D1 が束ねられていない環境では書き込み系は 503 `storage`、読み取り系は空を返す。
 

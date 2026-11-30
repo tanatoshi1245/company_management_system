@@ -9,11 +9,12 @@ import { navigate } from '../../router';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Notice } from '../../components/ui/Notice';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { AttributesResponseSchema, CompanyDetailResponseSchema, JobsResponseSchema } from '../../../shared/schema/company';
+import { AttributesResponseSchema, CompanyDetailResponseSchema, JobsResponseSchema, SeriesResponseSchema } from '../../../shared/schema/company';
 import { ApiError } from '../../lib/api';
 import { fmtMonthShort } from '../../../shared/calendar/periods';
+import { companyTypeLabel } from '../../../shared/i18n/labels';
 import { buildBreakdown, resolvePeriod, useCompanyModel, type CompanyTab } from './companyModel';
-import { CompanyHeader } from './components/CompanyHeader';
+import { CompanyHeader, type PeriodPatch } from './components/CompanyHeader';
 import { CompanyTabs } from './components/CompanyTabs';
 import { SummaryPanel } from './components/SummaryPanel';
 import { ViewsAppsPanel } from './components/ViewsAppsPanel';
@@ -23,27 +24,48 @@ import { ScoutUnusedPanel } from './components/ScoutUnusedPanel';
 import { JobsTablePanel, jobLabelOf } from './components/JobsTablePanel';
 import { JobConditionsPanel } from './components/JobConditionsPanel';
 import { SelectionPanel } from './components/SelectionPanel';
-import { fmtInt } from '../../lib/format';
+import { fmtInt, fmtYmd } from '../../lib/format';
+import { tc } from '../../i18n/common';
+import { t as tCompany } from './locale';
 
 const Ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).or(z.literal('')).default('');
-const UrlSchema = z.object({ from: Ym, to: Ym, account: z.string().default(''), attr: z.string().default(''), tab: z.enum(['jobs', 'scout', 'selection']).or(z.literal('')).default(''), job: z.string().regex(/^(\d{1,12}|direct)$/).or(z.literal('')).default('') });
-const URL_DEFAULTS = { from: '', to: '', account: '', attr: '', tab: '', job: '' };
+const Ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal('')).default('');
+const UrlSchema = z.object({
+  from: Ym,
+  to: Ym,
+  /** 期間の粒度: 空 = 月別 / week = 週別 / day = 日別（2026-11-30〜） */
+  grain: z.enum(['', 'week', 'day']).default(''),
+  /** 週別 / 日別の期間（日付）。空 = 既定（直近 12 週 / 直近 30 日） */
+  dfrom: Ymd,
+  dto: Ymd,
+  account: z.string().default(''),
+  attr: z.string().default(''),
+  tab: z.enum(['jobs', 'scout', 'selection']).or(z.literal('')).default(''),
+  job: z.string().regex(/^(\d{1,12}|direct)$/).or(z.literal('')).default(''),
+  /** 求人の表: 1 = 掲載中の求人のみ */
+  live: z.enum(['', '1']).default(''),
+});
+const URL_DEFAULTS: z.infer<typeof UrlSchema> = { from: '', to: '', grain: '', dfrom: '', dto: '', account: '', attr: '', tab: '', job: '', live: '' };
 
 const stateOf = (r: { data: unknown; error: Error | null; refreshing: boolean }): 'loading' | 'error' | 'ready' => (r.error ? 'error' : !r.data || r.refreshing ? 'loading' : 'ready');
 
 /**
- * 企業詳細: ヘッダ（期間 from〜to とアカウント種別の切替、契約期間・契約残・最終ログインのカード）→ タブ（求人の実績 / スカウトの実績 / 選考状況）。
- * 求人の実績タブ: 実績カード → 閲覧と応募の推移 → 誰が求人を見ているか（閲覧 / 応募）→ 求人ごとの表（求人フィルタ。選ぶと同じタブと選考状況がその求人の分に）。
+ * 企業詳細: ヘッダ（期間の粒度 月別 / 週別 / 日別・期間・アカウント種別の切替、契約期間・契約残・最終ログインのカード）→ タブ（求人の実績 / スカウトの実績 / 選考状況）。
+ * 求人の実績タブ: 実績カード → 閲覧と応募の推移 → 誰が求人を見ているか（閲覧 / 応募）→ 求人ごとの表（求人フィルタ・掲載中のみ。選ぶと同じタブと選考状況がその求人の分に）。
  * スカウトの実績タブ: 実績カード → 送信と興味あり返信の推移 → 誰にスカウトを送っているか（送信 / 興味あり）→ スカウト未利用状況。
  * 選考状況タブ: 面接調整中 → 採用 の 6 枚。
- * 詳細本体は period の終了月（to）で取得し、期間・アカウント・求人の切替は再取得せずにブラウザで計算する（属性の内訳と求人の表だけ別 API）。
+ * 月別: 詳細本体は period の終了月（to）で取得し、期間・アカウント・求人の切替は再取得せずにブラウザで計算する（属性の内訳と求人の表だけ別 API）。
+ * 週別 / 日別（2026-11-30〜）: 期間は日付（dfrom〜dto）。カードと推移は /series（日次マート）、属性と求人の表は同じ API に日付を渡す。
  * 契約時の目標との比較（TargetVsActualPanel）は 2026-10-27 から非表示（ファイルは残す）
  */
 export default function CompanyPage({ params }: PageProps) {
   const { meta } = useSession();
+  const t = tCompany();
+  const c0 = tc();
   const [url, setUrl] = useUrlState(UrlSchema, URL_DEFAULTS);
   const id = params.id ?? '';
-  const to = url.to || meta?.month || null;
+  // 週別 / 日別では月の指定（to）は使わず、詳細本体は当月で取る
+  const to = (url.grain === '' ? url.to : '') || meta?.month || null;
   const tab = (url.tab || 'jobs') as CompanyTab;
   const res = useResource(to && /^\d{1,12}$/.test(id) ? `/api/companies/${id}?month=${to}` : null, CompanyDetailResponseSchema, { ttlMs: 5 * 60_000 });
   const sel = useMemo(() => (res.data ? resolvePeriod(res.data, url) : null), [res.data, url]);
@@ -52,23 +74,28 @@ export default function CompanyPage({ params }: PageProps) {
     setCompanyView(sel ? { companyId: id, from: sel.from, to: sel.to, account: sel.account } : null);
     return () => setCompanyView(null);
   }, [id, sel]);
-  const base = sel ? `from=${sel.from}&to=${sel.to}${sel.account ? `&account=${encodeURIComponent(sel.account)}` : ''}` : null;
+  const dated = sel !== null && sel.grain !== 'month';
+  const acct = sel?.account ? `&account=${encodeURIComponent(sel.account)}` : '';
+  // 属性・求人の API は 月（YYYY-MM）か 日付（YYYY-MM-DD）のどちらでも受ける
+  const base = sel ? `from=${dated ? sel.dfrom : sel.from}&to=${dated ? sel.dto : sel.to}${acct}` : null;
   const jobs = useResource(base ? `/api/companies/${id}/jobs?${base}${sel?.job ? `&job=${sel.job}` : ''}` : null, JobsResponseSchema, { ttlMs: 5 * 60_000 });
-  const model = useCompanyModel(res.data, sel, jobs.data);
+  const series = useResource(sel && dated ? `/api/companies/${id}/series?from=${sel.dfrom}&to=${sel.dto}&grain=${sel.grain}${acct}${sel.job ? `&job=${sel.job}` : ''}` : null, SeriesResponseSchema, { ttlMs: 5 * 60_000 });
+  const model = useCompanyModel(res.data, sel, jobs.data, series.data);
   // 属性: 求人タブ（閲覧 / 応募）は求人フィルタ付き、スカウトタブは求人なし。求人未選択なら同じ URL（取得は 1 回）
   const attrsJobs = useResource(base ? `/api/companies/${id}/attributes?${base}${sel?.job ? `&job=${sel.job}` : ''}` : null, AttributesResponseSchema, { ttlMs: 5 * 60_000 });
   const attrsAll = useResource(base ? `/api/companies/${id}/attributes?${base}` : null, AttributesResponseSchema, { ttlMs: 5 * 60_000 });
   const breakdownJobs = useMemo(() => buildBreakdown(attrsJobs.data), [attrsJobs.data]);
   const breakdownAll = useMemo(() => buildBreakdown(attrsAll.data), [attrsAll.data]);
   useEffect(() => {
-    if (res.data) document.title = `${res.data.company.name} | 契約企業マネジメント`;
+    if (res.data) document.title = t.docTitle(res.data.company.name);
     return () => {
-      document.title = '契約企業マネジメント | Daijob';
+      document.title = c0.docTitle;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [res.data]);
   const notFound = useMemo(() => res.error instanceof ApiError && res.error.status === 404, [res.error]);
   if (!/^\d{1,12}$/.test(id) || notFound) {
-    return <EmptyState title="企業が見つかりません" body="契約企業のマスタに無い ID です" action={<button type="button" className="btn" onClick={() => navigate('/')}>ボードへ戻る</button>} />;
+    return <EmptyState title={t.notFoundTitle} body={t.notFoundBody} action={<button type="button" className="btn" onClick={() => navigate('/')}>{t.backToBoard}</button>} />;
   }
   if (res.error) return <Notice tone="error">{res.error.message}</Notice>;
   if (!res.data || !model || !sel) {
@@ -80,56 +107,80 @@ export default function CompanyPage({ params }: PageProps) {
     );
   }
   const d = res.data;
-  const t = model.totals;
+  const tt = model.totals;
   const jobLabel = sel.job ? jobLabelOf(model.jobRow, sel.job) : null;
-  const accountNote = sel.account ? `（${sel.account}）` : '';
-  const range = `${fmtMonthShort(sel.from)}〜${fmtMonthShort(sel.to)}`;
-  const leadBase = t.months.length ? `${range}${accountNote} の累積${t.truncated ? '（契約開始は窓より前。直近 13 か月 + 当月のみ）' : ''}` : `${range}${accountNote} に契約期間のデータがありません`;
-  const attrHelp = (what: string) => `選択期間（${range}）に${what}会員の属性${sel.account ? `（${sel.account} アカウント分）` : ''}${jobLabel ? `。求人「${jobLabel}」の分` : ''}。属性は現在のプロフィール。円は同じ大きさで、8% 以上のスライスに構成比を表示。上位 7 件以外は「その他」`;
+  const accountLabel = sel.account ? companyTypeLabel(sel.account) : '';
+  const accountNote = sel.account ? t.accountNote(accountLabel) : '';
+  const range = dated ? `${fmtYmd(sel.dfrom)}${c0.rangeSep}${fmtYmd(sel.dto)}${t.grainNote[sel.grain]}` : `${fmtMonthShort(sel.from)}${c0.rangeSep}${fmtMonthShort(sel.to)}`;
+  const leadBase = tt.months.length || model.seriesPending ? t.leadCum(range, accountNote, tt.truncated) : t.leadEmpty(range, accountNote);
+  const attrHelp = (what: string) => t.attrHelp(range, what, accountLabel, jobLabel);
   const setJob = (job: string) => setUrl({ job });
+  /** 期間の変更。月別: 既定（開始 = 契約開始月、終了 = 当月）と同じ値は URL から外す。粒度を変えたら日付の指定は消す */
+  const onPeriod = (p: PeriodPatch) => {
+    const patch: Partial<typeof url> = {};
+    const grain = p.grain ?? sel.grain;
+    if (p.grain !== undefined) {
+      patch.grain = p.grain === 'month' ? '' : p.grain;
+      patch.dfrom = '';
+      patch.dto = '';
+    }
+    if (grain === 'month') {
+      const to2 = p.to ?? sel.to;
+      const from2 = p.from ?? sel.from;
+      if (p.from !== undefined || p.to !== undefined) {
+        patch.from = from2 === resolvePeriod(d, { from: '', to: to2, account: '' }).from ? '' : from2;
+        patch.to = to2 === (meta?.month ?? '') ? '' : to2;
+      }
+    } else {
+      if (p.dfrom !== undefined) patch.dfrom = p.dfrom;
+      if (p.dto !== undefined) patch.dto = p.dto;
+    }
+    setUrl(patch);
+  };
   return (
     <div className={res.refreshing ? 'visually-dim' : ''}>
-      <CompanyHeader d={d} sel={sel} onPeriod={(from, to2) => setUrl({ from: from === resolvePeriod(d, { from: '', to: to2, account: '' }).from ? '' : from, to: to2 === (meta?.month ?? '') ? '' : to2 })} onAccount={(a) => setUrl({ account: a })} />
+      <CompanyHeader d={d} sel={sel} onPeriod={onPeriod} onAccount={(a) => setUrl({ account: a })} />
       <CompanyTabs value={tab} onChange={(t2) => setUrl({ tab: t2 === 'jobs' ? '' : t2 })} />
+      {series.error && dated ? <Notice tone="warn">{series.error.message}</Notice> : null}
       {/* タブごとに key を付けて別インスタンスにする（同じ構成の AttributePiePanel が使い回され、求人タブの 閲覧 / 応募 の選択がスカウトタブに残るのを防ぐ） */}
       {tab === 'jobs' ? (
         <div key="jobs" className="stack" role="tabpanel" id="co-panel-jobs" aria-labelledby="co-tab-jobs">
           <SummaryPanel
-            title="求人の実績"
-            help="掲載求人数 = 選択期間に掲載期間が重なった求人の数（日英の重複は set_id で排除）。閲覧件数 = 求人の閲覧数、応募件数 = 応募数、採用 = 応募経由の採用。すべて選択期間の月の合計（契約期間で切らない。開始月を契約開始より前にすると前回の契約期間の実績も入る）。アカウント種別や求人を選ぶとその分だけ"
-            lead={`${leadBase}${jobLabel ? `・求人: ${jobLabel}` : ''}`}
+            title={t.jobs.title}
+            help={t.jobs.help(sel.grain)}
+            lead={`${leadBase}${jobLabel ? t.leadJob(jobLabel) : ''}`}
             testId="summary-jobs"
             stats={[
-              { key: 'jobs', label: '掲載求人数', value: t.jobsDistinct, unit: '件', zero: t.jobsDistinct === 0 },
-              { key: 'views', label: '閲覧件数', value: t.views, unit: '件', zero: t.views === 0 },
-              { key: 'apps', label: '応募件数', value: t.apps, unit: '件', zero: t.apps === 0 },
-              { key: 'hiresApp', label: '採用（応募経由）', value: t.hiresApp, unit: '人' },
+              { key: 'jobs', label: t.jobs.stat.jobs, value: tt.jobsDistinct, unit: t.unit.count, zero: tt.jobsDistinct === 0 },
+              { key: 'views', label: t.jobs.stat.views, value: tt.views, unit: t.unit.count, zero: tt.views === 0 && !model.seriesPending },
+              { key: 'apps', label: t.jobs.stat.apps, value: tt.apps, unit: t.unit.count, zero: tt.apps === 0 && !model.seriesPending },
+              { key: 'hiresApp', label: t.jobs.stat.hiresApp, value: tt.hiresApp, unit: t.unit.people },
             ]}
           />
           <ViewsAppsPanel m={model} jobLabel={jobLabel} />
           <div className="grid-2">
-            <AttributePiePanel title="誰が求人を見ているか" help={attrHelp('求人を閲覧 / 応募した')} breakdown={breakdownJobs} range={range} modes={['viewed', 'applied']} state={stateOf(attrsJobs)} testId="pie-views" />
+            <AttributePiePanel title={t.pieViewsTitle} help={attrHelp(t.attrWhatJobs)} breakdown={breakdownJobs} range={range} modes={['viewed', 'applied']} state={stateOf(attrsJobs)} testId="pie-views" />
             <JobConditionsPanel jobs={jobs.data} state={stateOf(jobs)} errorCode={jobs.error instanceof ApiError ? jobs.error.code : jobs.error ? 'error' : null} range={range} selected={sel.job} />
           </div>
-          <JobsTablePanel jobs={jobs.data} state={stateOf(jobs)} errorCode={jobs.error instanceof ApiError ? jobs.error.code : jobs.error ? 'error' : null} selected={sel.job} onSelect={setJob} range={range} dataDate={d.meta.dataDate} />
+          <JobsTablePanel jobs={jobs.data} state={stateOf(jobs)} errorCode={jobs.error instanceof ApiError ? jobs.error.code : jobs.error ? 'error' : null} selected={sel.job} onSelect={setJob} range={range} dataDate={d.meta.dataDate} liveOnly={url.live === '1'} onLiveOnly={(v) => setUrl({ live: v ? '1' : '' })} />
         </div>
       ) : tab === 'scout' ? (
         <div key="scout" className="stack" role="tabpanel" id="co-panel-scout" aria-labelledby="co-tab-scout">
           <SummaryPanel
-            title="スカウトの実績"
-            help={`送信 = スカウト送信数、興味あり返信 = その月に「興味あり」返信があったスカウト数（返信月基準。質問・開封のみは含まない）、選考中 = 期間の終了月に応募 / 返信した人のうち現在の選考ステータスが選考中の人数、採用 = スカウト経由の採用。月間のスカウト枠は ${d.company.limits.scout === null ? '未設定' : `${fmtInt(d.company.limits.scout)} 件`}`}
-            lead={`${leadBase}${jobLabel ? '・求人フィルタはスカウトには効きません' : ''}`}
+            title={t.scout.title}
+            help={t.scout.help(sel.grain, d.company.limits.scout === null ? t.scout.limitNotSet : t.scout.limitN(fmtInt(d.company.limits.scout)))}
+            lead={`${leadBase}${jobLabel ? t.leadJobNoScout : ''}`}
             testId="summary-scout"
             stats={[
-              { key: 'sent', label: 'スカウト送信件数', value: t.sent, unit: '件', zero: t.sent === 0 },
-              { key: 'intReply', label: '興味あり返信', value: t.intReply, unit: '件' },
-              { key: 'inSel', label: '選考中（現在）', value: t.inSel, unit: '人' },
-              { key: 'hiresScout', label: '採用（スカウト経由）', value: t.hiresScout, unit: '人' },
+              { key: 'sent', label: t.scout.stat.sent, value: tt.sent, unit: t.unit.count, zero: tt.sent === 0 && !model.seriesPending },
+              { key: 'intReply', label: t.scout.stat.intReply, value: tt.intReply, unit: t.unit.count },
+              { key: 'inSel', label: t.scout.stat.inSel, value: tt.inSel, unit: t.unit.people },
+              { key: 'hiresScout', label: t.scout.stat.hiresScout, value: tt.hiresScout, unit: t.unit.people },
             ]}
           />
           <div className="grid-2">
             <ScoutTrendPanel m={model} />
-            <AttributePiePanel title="誰にスカウトを送っているか" help={attrHelp('スカウトを送った')} breakdown={breakdownAll} range={range} modes={['sent', 'replied']} state={stateOf(attrsAll)} initial={url.attr} onChange={(a) => setUrl({ attr: a === 'japanese_level' ? '' : a })} testId="pie-scout" />
+            <AttributePiePanel title={t.pieScoutTitle} help={attrHelp(t.attrWhatScout)} breakdown={breakdownAll} range={range} modes={['sent', 'replied']} state={stateOf(attrsAll)} initial={url.attr} onChange={(a) => setUrl({ attr: a === 'japanese_level' ? '' : a })} testId="pie-scout" />
           </div>
           <ScoutUnusedPanel rows={d.scoutUnused} />
         </div>

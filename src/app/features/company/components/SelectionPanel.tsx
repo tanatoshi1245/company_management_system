@@ -1,4 +1,7 @@
-import { SELECTION_CARD_KEYS, SELECTION_CARD_LABEL } from '../../../../shared/labels';
+import { SELECTION_CARD_KEYS } from '../../../../shared/labels';
+import { selectionCardLabel } from '../../../../shared/i18n/labels';
+import { tc } from '../../../i18n/common';
+import { tp } from '../locale.panels';
 import { SummaryPanel } from './SummaryPanel';
 
 /**
@@ -6,14 +9,16 @@ import { SummaryPanel } from './SummaryPanel';
  * データは現在のステータスだけ（履歴なし）なので通過人数のファネルではない。求人選択時は応募側だけ
  */
 export function SelectionPanel({ selection, lead, jobLabel }: { selection: Record<string, number>; lead: string; jobLabel?: string | null }) {
+  const t0 = tp().selection;
+  const unit = tc().unit.people;
   return (
     <SummaryPanel
-      title="選考状況"
-      help={`選択期間に応募した人と「興味あり」返信した人のうち、今の選考ステータスが各段階にある人数（現在値のみ。ステータスの履歴は無いので「通過した人数」ではない）。辞退・見送り・不採用・連絡前は出さない。${jobLabel ? '求人を選んでいるので応募経由だけ' : '応募とスカウトの両方'}`}
-      lead={`${lead}${jobLabel ? `・求人: ${jobLabel}（応募経由のみ）` : ''}`}
+      title={t0.title}
+      help={t0.help(Boolean(jobLabel))}
+      lead={jobLabel ? t0.leadJob(lead, jobLabel) : lead}
       testId="summary-selection"
       cols="six"
-      stats={SELECTION_CARD_KEYS.map((k) => ({ key: k, label: SELECTION_CARD_LABEL[k], value: selection[k] ?? 0, unit: '人' }))}
+      stats={SELECTION_CARD_KEYS.map((k) => ({ key: k, label: selectionCardLabel(k), value: selection[k] ?? 0, unit }))}
     />
   );
 }

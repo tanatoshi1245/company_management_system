@@ -28,6 +28,7 @@ export interface Env {
   BENCH_MIN_N?: string;
   /** モック時のログイン者メール（担当=自分 の確認用） */
   DEV_USER_EMAIL?: string;
+  /** 環境の名前（production / staging / preview）。画面の「テスト環境」表示に使う */
   APP_ENV?: string;
   /** AI 機能（docs/AI機能.md）: Vertex AI のプロジェクトと location（wrangler.jsonc の vars。`bq-hgt`・`global`） */
   VERTEX_PROJECT?: string;
@@ -44,6 +45,11 @@ export interface Env {
   AI_SCOUT_MEMBER?: string;
   /** AI 機能: 管理者のメール（カンマ区切り）。モデルの作り方（プレイブック）を見て、検証・チューニングを実行できる人。未設定なら誰も管理者にならない */
   AI_ADMIN_EMAILS?: string;
+  /**
+   * 読むマートの系統: 'prod'（既定。bq-hgt.dwh.cms_*）/ 'staging'（テスト環境。bq-hgt.dwh.cms_stg_*。src/shared/marts.ts の許可リストの表だけ）。
+   * 'staging' のときは BigQuery への書き込み（スカウト未利用の MERGE）もしない（D1 にだけ保存する）
+   */
+  MART_ENV?: string;
 }
 
 export function isMock(env: Env): boolean {
