@@ -40,17 +40,10 @@ CS（カスタマーサクセス）向けの社内 Web アプリ。契約中企�
 | 8 | **（2026-10-30 追加）求人ごとの実績**: 新しいマート表 `dwh.cms_company_job_monthly` に Worker 用 SA の読み取り権限を付与する（`bq add-iam-policy-binding --member=serviceAccount:<Worker 用 SA のメール> --role=roles/bigquery.dataViewer bq-hgt:dwh.cms_company_job_monthly`）。付与前は企業ページの「求人ごとの実績」の表だけ「権限待ち」の注記になり、他は動く | Cloud Shell | [Google Cloud 認証情報の発行手順](./docs/Google_Cloud認証情報の発行手順.md) §1 |
 | 7 | **（2026-10-23 追加）スカウト未利用の登録ページ**: D1 に `0003_scout_unused.sql` を適用（`npx wrangler d1 migrations apply CMS_DB --remote`）し、Worker 用 SA に BigQuery の書き込み先 `dwh.scout_unused_companies_monthly`（シート取込と同じ表。アプリは `match_method = 'app'` の行だけ書く）に `roles/bigquery.dataEditor` を付与（`bq add-iam-policy-binding --member=serviceAccount:<Worker 用 SA のメール> --role=roles/bigquery.dataEditor bq-hgt:dwh.scout_unused_companies_monthly`）。付与前でも登録は D1 に保存され画面に反映するが、BigQuery には「未反映」になる（登録ページの「BQ に再同期」で後から反映できる） | Cloudflare D1 / Cloud Shell | [デプロイ手順](./docs/デプロイ手順.md) 3・8 |
 
-### テスト環境の初期設定（2026-11-30 追加。1 回だけ。所要 20 分。詳細は [リリースフロー](./docs/リリースフロー.md) §3）
+### テスト環境と、2026-11-30 の変更を本番に出す手順（詳細は [リリースフロー](./docs/リリースフロー.md)）
 
-| # | 作業 | 場所 |
-|---|---|---|
-| 1 | D1 `company-management-system-staging` を作り、Database ID を `wrangler.jsonc` の `env.staging` に書く。マイグレーションを適用 | Cloudflare D1 |
-| 2 | ブランチ `staging` を作り、Git 連携で Worker `company-management-system-staging` を作る（Production branch = `staging`、Deploy command = `CLOUDFLARE_ENV=staging npx wrangler deploy`） | Workers & Pages |
-| 3 | テスト環境の Worker に Secret 4 つ（`BQ_SA_KEY` / `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `SESSION_SECRET`）を入れ、OAuth クライアントのリダイレクト URI にテスト環境の URL を追加 | Cloudflare / Google Auth Platform |
-| 4 | Worker 用 SA にテスト用マート `cms_stg_*`（14 表）の `roles/bigquery.dataViewer` を付与 | Cloud Shell |
-| 5 | 資産台帳にテスト環境の Worker を追記 | claude_analysis |
-
-**2026-11-30 の変更を本番に出すとき**（テスト環境で OK のあと）: 本番のスケジュールドクエリを差し替えて手動実行 → 新しい 4 表（`cms_company_daily` / `cms_company_job_daily` / `cms_member_attributes_daily` / `cms_scout_unused_monthly`）に Worker 用 SA の `dataViewer` を付与 → `main` にマージ（[リリースフロー](./docs/リリースフロー.md) §2・§3）。
+- テスト環境 = Worker `company-management-system-staging`（ブランチ `staging`。Deploy command は `npm run deploy:staging`）。テスト用マート `bq-hgt.dwh.cms_stg_*` を読み、BigQuery には書き込まない。Worker 用の SA はプロジェクト単位の閲覧権限を持つので、`cms_stg_*` や新しい表への権限付与は不要（2026-11-30 確認）
+- **2026-11-30 の変更を本番に出すとき**（テスト環境で OK のあと）: 本番のスケジュールドクエリを差し替えて手動実行 → `main` にマージ、の順（逆にすると本番の画面がエラーになる）
 
 ## 画面
 
@@ -152,7 +145,7 @@ npm run d1:migrate:local && npm run seed:local
 npm run typecheck && npm test          # 188 テスト（worker / shared / app / repo）
 npm run build                          # dist/client（初期 JS 84 KB gz + ルート別 4〜9 KB gz）
 npx wrangler deploy --dry-run --outdir /tmp/wr
-CLOUDFLARE_ENV=staging npx wrangler deploy --dry-run --outdir /tmp/wr-stg   # テスト環境の設定（Vite プラグインは環境を CLOUDFLARE_ENV で選ぶ。`--env` では切り替わらない）
+rm -rf dist .wrangler/deploy && npm run build:staging && npx wrangler deploy --dry-run --outdir /tmp/wr-stg   # テスト環境の設定（Vite プラグインは環境を CLOUDFLARE_ENV で選ぶ。`--env` では切り替わらない）
 BQ_SA_KEY_FILE=/tmp/bq-key.json npm run dryrun   # 各クエリのスキャン量（< 10 MB）
 BQ_SA_KEY_FILE=/tmp/bq-key.json npm run dryrun:staging   # 同じ確認をテスト用マート（cms_stg_*）で
 ```

@@ -12,6 +12,7 @@
 **修正・機能追加は、必ず テスト環境に実装 → ユーザーが確認して「OK」と明示 → 本番に実装 の順で進める。** 依頼文に「テスト環境で」と無くても適用する。手順・環境の作り方は [`docs/リリースフロー.md`](./docs/リリースフロー.md)。
 
 - OK が出る前に、本番へ出さない: `main` へのマージ、本番のスケジュールドクエリ（設定 ID は `bq/README.md`）の差し替え・手動実行、本番 D1 のマイグレーション
+- `staging` ブランチはテスト環境へ出すための写し。ほかの変更が確認中で載っているときは上書きせず、作業ブランチを `staging` にマージする。`staging` を `main` へマージしない・`staging` から作業ブランチを作らない
 - テスト環境 = Worker `company-management-system-staging`（ブランチ `staging`、`wrangler.jsonc` の `env.staging`）+ テスト用マート `bq-hgt.dwh.cms_stg_*`（`npm run marts:staging-sql` で作る SQL を実行）+ テスト用 D1。BigQuery の本番の表には書き込まない
 - マートを変えるときは、先にテスト用マートで実行し、本番マートとの突合結果を `bq/README.md` に記録する。本番へは OK のあと、**スケジュールドクエリ → D1 → Worker（main）** の順に出す
 - 作業の報告では「テスト環境まで」か「本番まで」かを必ず書く。テスト環境で確認してほしい点（画面・操作・数字）を具体的に伝える
@@ -27,7 +28,7 @@
 - **チャート / ヒートセルを書く前に `dataviz` スキルをロード**し、パレットを変えたら `validate_palette.js` の結果を `src/app/components/charts/README.md` に記録する
 - **新しいディレクトリには README**（YAML フロントマター `tags`（claude_analysis の `00_セマンティックレイヤー/タグ体系.md`）、役割、依存するデータ、編集の入口、テスト）。`tests/repo/readme-frontmatter.test.ts` が検証する
 - **画面の文言は日本語と英語の両方を書く**（`src/app/i18n/README.md`。各 feature の `locale.ts` に ja / en を同じキーで。データの値は変えず、表示するところで `trv()` / ラベル関数を通す）
-- 変更後は `npm run typecheck && npm test && npm run build && npx wrangler deploy --dry-run --outdir /tmp/wr` を通してからコミットする（テスト環境の設定は `rm -rf dist .wrangler/deploy && CLOUDFLARE_ENV=staging npx wrangler deploy --dry-run --outdir /tmp/wr-stg`。`--env staging` では切り替わらない）
+- 変更後は `npm run typecheck && npm test && npm run build && npx wrangler deploy --dry-run --outdir /tmp/wr` を通してからコミットする（テスト環境の設定は `rm -rf dist .wrangler/deploy && npm run build:staging && npx wrangler deploy --dry-run --outdir /tmp/wr-stg`。`--env staging` では切り替わらない）
 - マートの SQL を変えたら dry run でスキャン量を確認し、`bq/README.md` に記録する。登録済みスケジュールドクエリ（設定 ID は `bq/README.md`）にも貼り替える
 - コミットメッセージ・コード・ドキュメントにモデル名を書かない
 - 企業種別・契約種別・契約プランは企業種別マスター（働くDB の契約。`cms_company_master.company_type / contract_type_unified / contract_plan_unified`）を使う。プロファイルの `company_type` / `contract_type` / `rpo_contract` で判定しない（`dj_contract_type` は参考表示のみ）
