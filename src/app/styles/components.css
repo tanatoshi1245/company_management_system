@@ -110,6 +110,8 @@ table.data th.sortable:hover { color: var(--heading); }
 .fp-chip button:hover { background: var(--surface); }
 /* 期間の入力: 前へ / 開始 / 〜 / 終了 / 次へ を固定の列に置く（粒度を切り替えても幅と位置が変わらない） */
 .fp-period { display: grid; grid-template-columns: 30px 150px 14px 150px 30px; align-items: center; gap: 4px; }
+/* 前へ / 次へ のボタンを置かない並び（企業詳細） */
+.fp-period.no-step { grid-template-columns: 150px 14px 150px; }
 .fp-period .ctl { width: 100%; min-width: 0; }
 .fp-period .sep { color: var(--muted); text-align: center; }
 .fp-period .step { height: 32px; padding: 0; border: 1px solid var(--rule-strong); background: var(--surface); border-radius: var(--radius); color: var(--ink); font-size: 17px; line-height: 1; cursor: pointer; }

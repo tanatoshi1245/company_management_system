@@ -5,7 +5,7 @@ import { clearResourceCache } from '../../src/app/lib/useResource';
 import { MockBqClient } from '../../src/worker/bq/mockClient';
 import { loadBoardCore, mergeBoard } from '../../src/worker/services/boardService';
 import { loadAttributes, loadCompanyCore, loadJobs, loadSeries, mergeCompanyDetail } from '../../src/worker/services/companyService';
-import { DEFAULT_DAYS, DEFAULT_WEEKS, periodPresets, resolveDateRange, resolvePeriod, shiftPeriod } from '../../src/app/features/company/companyModel';
+import { DEFAULT_DAYS, DEFAULT_WEEKS, resolveDateRange, resolvePeriod } from '../../src/app/features/company/companyModel';
 import { filterJobRows } from '../../src/app/features/company/components/JobsTablePanel';
 import { weekOptions } from '../../src/app/features/company/components/CompanyFilterBar';
 import { mockRefreshLog } from '../../src/worker/bq/fixtures';
@@ -118,7 +118,7 @@ describe('企業詳細: 期間の粒度（月別 / 週別 / 日別）・求人�
     expect(screen.getByLabelText('開始月')).toBeTruthy();
   });
 
-  it('絞り込みパネル: 粒度を切り替えても 上段のまとまりの順（粒度 → 期間）と 期間の枠の部品数は同じ。クイック選択は下段。クイック選択・前へ / 次へ・リセット', async () => {
+  it('絞り込みパネル: 粒度を切り替えても 上段のまとまりの順（粒度 → 期間）と 期間の枠の部品は同じ並び。クイック選択と前後へずらすボタンは無い。要約とリセット', async () => {
     window.history.replaceState(null, '', `/companies/${f.co.id}`);
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('summary-jobs')).toBeTruthy(), { timeout: 8000 });
@@ -127,54 +127,35 @@ describe('企業詳細: 期間の粒度（月別 / 週別 / 日別）・求人�
     const periodKids = () => Array.from(panel().querySelector('.fp-period')!.children).map((e) => e.tagName);
     const monthLabels = labels();
     expect(monthLabels.slice(0, 2)).toEqual(['期間の粒度', '期間']);
-    // クイック選択は下段（上段のまとまりには入れない。粒度でボタンの幅が変わっても上段が折り返さないように）
-    expect(monthLabels).not.toContain('クイック選択');
-    expect(within(panel().querySelector('.fp-foot') as HTMLElement).getByRole('group', { name: 'クイック選択' })).toBeTruthy();
-    expect(periodKids()).toEqual(['BUTTON', 'SELECT', 'SPAN', 'SELECT', 'BUTTON']);
-    // 既定（契約開始から）ではリセットは押せない
+    expect(periodKids()).toEqual(['SELECT', 'SPAN', 'SELECT']);
+    // クイック選択・前の期間へ / 次の期間へ は置かない（2026-11-30 ユーザー指示）
+    expect(panel().textContent).not.toContain('クイック選択');
+    expect(panel().querySelector('.fp-quick')).toBeNull();
+    expect(panel().querySelector('.fp-period .step')).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: /直近|契約開始から|前の期間|次の期間/ })).toBeNull();
+    // 既定ではリセットは押せない
     expect((within(panel()).getByRole('button', { name: 'リセット' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(within(panel()).getByRole('button', { name: '契約開始から' }).getAttribute('aria-pressed')).toBe('true');
-    // 月別のクイック選択: 直近 3 か月 → 前の期間へ（3 か月分だけ前へ）
+    // 月の範囲を変えると、要約に月数が出る
     const d = (await f.detail(f.co.id))!;
     const ms = d.meta.months;
-    fireEvent.click(within(panel()).getByRole('button', { name: '直近 3 か月' }));
-    await waitFor(() => expect((screen.getByLabelText('開始月') as HTMLSelectElement).value).toBe(ms[ms.length - 3]));
-    expect(panel().querySelector('.fp-summary')?.textContent).toContain('3 か月');
-    expect((within(panel()).getByRole('button', { name: '次の期間へ' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(panel()).getByRole('button', { name: '前の期間へ' }));
-    await waitFor(() => expect((screen.getByLabelText('終了月') as HTMLSelectElement).value).toBe(ms[ms.length - 4]));
-    expect((screen.getByLabelText('開始月') as HTMLSelectElement).value).toBe(ms[ms.length - 6]);
-    // 週別 / 日別にしても、まとまりの順と期間の枠の部品数は変わらない（位置が動かない）
+    fireEvent.change(screen.getByLabelText('開始月'), { target: { value: ms[ms.length - 3] } });
+    await waitFor(() => expect(panel().querySelector('.fp-summary')?.textContent).toContain('3 か月'));
+    // 週別 / 日別にしても、まとまりの順と期間の枠の並びは変わらない（位置が動かない）
     fireEvent.click(within(screen.getByRole('group', { name: '期間の粒度' })).getByRole('button', { name: '週別' }));
     await waitFor(() => expect(screen.getByLabelText('開始週')).toBeTruthy());
     expect(labels()).toEqual(monthLabels);
-    expect(periodKids()).toEqual(['BUTTON', 'SELECT', 'SPAN', 'SELECT', 'BUTTON']);
-    expect(within(panel()).getByRole('button', { name: `直近 ${DEFAULT_WEEKS} 週` }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(within(panel()).getByRole('button', { name: '直近 4 週' }));
-    const w4 = addDays(startOfWeek(f.dataDate), -21);
-    await waitFor(() => expect(window.location.search).toContain(`dfrom=${w4}`));
-    expect(panel().querySelector('.fp-summary')?.textContent).toContain('4 週');
+    expect(periodKids()).toEqual(['SELECT', 'SPAN', 'SELECT']);
+    expect(panel().querySelector('.fp-summary')?.textContent).toContain(`${DEFAULT_WEEKS} 週`);
     fireEvent.click(within(screen.getByRole('group', { name: '期間の粒度' })).getByRole('button', { name: '日別' }));
     await waitFor(() => expect(screen.getByLabelText('開始日')).toBeTruthy());
     expect(labels()).toEqual(monthLabels);
-    expect(periodKids()).toEqual(['BUTTON', 'INPUT', 'SPAN', 'INPUT', 'BUTTON']);
-    expect(within(panel()).getByRole('button', { name: `直近 ${DEFAULT_DAYS} 日` }).getAttribute('aria-pressed')).toBe('true');
-    // 日別: 前の期間へ = 同じ日数だけ前へ。次の期間へで戻る
-    fireEvent.click(within(panel()).getByRole('button', { name: '直近 7 日' }));
-    await waitFor(() => expect((screen.getByLabelText('開始日') as HTMLInputElement).value).toBe(addDays(f.dataDate, -6)));
-    fireEvent.click(within(panel()).getByRole('button', { name: '前の期間へ' }));
-    await waitFor(() => expect((screen.getByLabelText('終了日') as HTMLInputElement).value).toBe(addDays(f.dataDate, -7)));
-    expect((screen.getByLabelText('開始日') as HTMLInputElement).value).toBe(addDays(f.dataDate, -13));
+    expect(periodKids()).toEqual(['INPUT', 'SPAN', 'INPUT']);
+    expect(panel().querySelector('.fp-summary')?.textContent).toContain(`${DEFAULT_DAYS} 日`);
+    expect(within(panel()).queryByRole('button', { name: /直近|前の期間|次の期間/ })).toBeNull();
     // リセットで 月別・既定の期間に戻る
     fireEvent.click(within(panel()).getByRole('button', { name: 'リセット' }));
     await waitFor(() => expect(window.location.search).toBe(''));
     expect(screen.getByLabelText('開始月')).toBeTruthy();
-    // モデル: ずらせないときは null、ずらしても長さは同じ
-    const sel = resolvePeriod(d, { from: '', to: '', account: '', grain: 'day', dfrom: '', dto: '' });
-    expect(shiftPeriod(d, sel, 1)).toBeNull();
-    const back = shiftPeriod(d, sel, -1)!;
-    expect(rangeDays(back.dfrom!, back.dto!)).toBe(DEFAULT_DAYS);
-    expect(periodPresets(d, 'week').map((p) => p.n)).toEqual([4, 12, 26]);
   });
 
   it('日別: 既定は直近 30 日。開始日を変えると URL の dfrom と合計が変わる。93 日を超える指定は 93 日に丸める', async () => {

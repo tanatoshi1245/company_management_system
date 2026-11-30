@@ -7,7 +7,7 @@ import { Segmented } from '../../../components/ui/Segmented';
 import { fmtMdRange, fmtYmd } from '../../../lib/format';
 import { tc } from '../../../i18n/common';
 import { t as tCompany } from '../locale';
-import { dateWindow, isPresetActive, periodLength, periodPresets, shiftPeriod, type PeriodSelection } from '../companyModel';
+import { dateWindow, periodLength, type PeriodSelection } from '../companyModel';
 
 /** 期間の変更（URL に書く差分）。grain を変えるときは dfrom / dto を空にして既定（直近 12 週 / 直近 30 日）に戻す */
 export interface PeriodPatch {
@@ -30,9 +30,10 @@ export function weekOptions(min: string, max: string): { key: string; start: str
 
 /**
  * 企業詳細の絞り込みパネル（ヘッダの下。スクロールしても画面の上に残る）。
- * 上段は左から固定の順・固定の幅で: 期間の粒度（月別 / 週別 / 日別）→ 期間（前へ・開始・終了・次へ）→ アカウント（複数アカウントの企業だけ）。
+ * 上段は左から固定の順・固定の幅で: 期間の粒度（月別 / 週別 / 日別）→ 期間（開始 〜 終了）→ アカウント（複数アカウントの企業だけ）。
  * 粒度を切り替えても、粒度のボタン・期間の入力・アカウントの位置は動かない（期間の入力は同じ幅の枠に、月 / 週のプルダウンか日付の入力を入れ替える。2026-11-30 ユーザー指示）。
- * 下段に、クイック選択（粒度ごとにボタンが変わるので上段には置かない。パネルの高さを粒度で変えないため）・表示中の期間の要約・選択中の条件（アカウント / 求人 / 掲載中のみ。✕ で外す）・リセット
+ * 下段に、表示中の期間の要約・選択中の条件（アカウント / 求人 / 掲載中のみ。✕ で外す）・リセット。
+ * クイック選択（契約開始から / 直近 n か月・週・日）と、期間を前後へずらすボタンは 2026-11-30 に外した（ユーザー指示。本番に出した当日）
  */
 export function CompanyFilterBar({ d, sel, onPeriod, onAccount, jobLabel, onClearJob, liveOnly, onClearLive, onReset, isDefault }: { d: CompanyDetailResponse; sel: PeriodSelection; onPeriod: (patch: PeriodPatch) => void; onAccount: (account: string) => void; jobLabel: string | null; onClearJob: () => void; liveOnly: boolean; onClearLive: () => void; onReset: () => void; isDefault: boolean }) {
   const t = tCompany();
@@ -50,10 +51,6 @@ export function CompanyFilterBar({ d, sel, onPeriod, onAccount, jobLabel, onClea
     const e = addDays(key, 6);
     return e > win.max ? win.max : e;
   };
-  const prev = shiftPeriod(d, sel, -1);
-  const next = shiftPeriod(d, sel, 1);
-  const presets = periodPresets(d, sel.grain);
-  const presetLabel = (key: string, n: number) => (key === 'contract' ? f.preset.contract : sel.grain === 'month' ? f.preset.month(n) : sel.grain === 'week' ? f.preset.week(n) : f.preset.day(n));
   const range = sel.grain === 'month' ? (sel.from === sel.to ? fmtMonthJa(sel.from) : `${fmtMonthJa(sel.from)}${c0.rangeSep}${fmtMonthJa(sel.to)}`) : `${fmtYmd(sel.dfrom)}${c0.rangeSep}${fmtYmd(sel.dto)}`;
   const accountLabel = sel.account ? companyTypeLabel(sel.account) : '';
   return (
@@ -61,12 +58,6 @@ export function CompanyFilterBar({ d, sel, onPeriod, onAccount, jobLabel, onClea
       ariaLabel={f.aria}
       sticky
       testId="company-filter"
-      quickLabel={f.quick}
-      quick={presets.map((p) => (
-        <button key={p.key} type="button" className={`chip${isPresetActive(sel, p) ? ' on' : ''}`} aria-pressed={isPresetActive(sel, p)} onClick={() => onPeriod(sel.grain === 'month' ? { from: p.from, to: p.to } : { dfrom: p.dfrom, dto: p.dto })}>
-          {presetLabel(p.key, p.n)}
-        </button>
-      ))}
       summary={f.summary(range, periodLength(d, sel), f.lenUnit[sel.grain])}
       chips={
         <>
@@ -94,10 +85,7 @@ export function CompanyFilterBar({ d, sel, onPeriod, onAccount, jobLabel, onClea
         />
       </FilterGroup>
       <FilterGroup label={f.period}>
-        <div className="fp-period" data-grain={sel.grain}>
-          <button type="button" className="step" aria-label={f.prev} title={f.prev} disabled={!prev} onClick={() => (prev ? onPeriod(prev) : undefined)}>
-            ‹
-          </button>
+        <div className="fp-period no-step" data-grain={sel.grain}>
           {sel.grain === 'month' ? (
             <>
               <select className="ctl" value={sel.from} onChange={(e) => onPeriod({ from: e.target.value, to: e.target.value > sel.to ? e.target.value : sel.to })} aria-label={h.fromMonth}>
@@ -141,9 +129,6 @@ export function CompanyFilterBar({ d, sel, onPeriod, onAccount, jobLabel, onClea
               <input type="date" className="ctl" value={sel.dto} min={win.min} max={win.max} aria-label={h.toDay} title={h.dayLimit(MAX_DAY_RANGE)} onChange={(e) => (e.target.value ? onPeriod({ dto: e.target.value, dfrom: e.target.value < sel.dfrom ? e.target.value : sel.dfrom }) : undefined)} />
             </>
           )}
-          <button type="button" className="step" aria-label={f.next} title={f.next} disabled={!next} onClick={() => (next ? onPeriod(next) : undefined)}>
-            ›
-          </button>
         </div>
       </FilterGroup>
       {multi ? (
