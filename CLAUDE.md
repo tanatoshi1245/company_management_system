@@ -19,6 +19,7 @@
 - 変更後は `npm run typecheck && npm test && npm run build && npx wrangler deploy --dry-run --outdir /tmp/wr` を通してからコミットする
 - マートの SQL を変えたら dry run でスキャン量を確認し、`bq/README.md` に記録する。登録済みスケジュールドクエリ（設定 ID は `bq/README.md`）にも貼り替える
 - コミットメッセージ・コード・ドキュメントにモデル名を書かない
+- PR を `main` にマージしたら [`docs/変更履歴.md`](./docs/変更履歴.md) に 1 行足す（日付・PR・種別・変更内容・反映先の文書）
 
 ## よく触る場所
 
