@@ -140,10 +140,36 @@ describe('スカウト未利用のダッシュボード', () => {
     const rep = new URLSearchParams(window.location.search).get('drep')!;
     const dRep = buildDashboard(filterStats(f.stats.rows, { ...base, from: from3, reps: [rep] }), all.filter((m) => m >= from3));
     await waitFor(() => expect(kpi('total')).toBe(fmtInt(dRep.total)));
-    // クリアで既定に戻る（タブと棒の切り口は残る）
-    fireEvent.click(screen.getByRole('button', { name: /クリア/ }));
+    // 選択中の条件はチップで出て、✕ で外せる
+    const panel = screen.getByTestId('su-filter');
+    expect(panel.querySelectorAll('.fp-chip')).toHaveLength(1);
+    fireEvent.click(panel.querySelector('.fp-chip button')!);
+    await waitFor(() => expect(window.location.search).not.toContain('drep='));
+    await waitFor(() => expect(kpi('total')).toBe(fmtInt(d3.total)));
+    // クイック選択: 直近 6 か月 → 前の期間へ（同じ 6 か月分だけ前へ）→ 次の期間へで戻る
+    fireEvent.click(within(panel).getByRole('button', { name: '直近 6 か月' }));
+    const from6 = all[all.length - 6];
+    await waitFor(() => expect((screen.getByLabelText('開始月') as HTMLSelectElement).value).toBe(from6));
+    expect(within(panel).getByRole('button', { name: '直近 6 か月' }).getAttribute('aria-pressed')).toBe('true');
+    expect((within(panel).getByRole('button', { name: '次の期間へ' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(panel).getByRole('button', { name: '前の期間へ' }));
+    await waitFor(() => expect((screen.getByLabelText('終了月') as HTMLSelectElement).value).toBe(all[all.length - 7]));
+    expect((screen.getByLabelText('開始月') as HTMLSelectElement).value).toBe(all[all.length - 12]);
+    fireEvent.click(within(panel).getByRole('button', { name: '次の期間へ' }));
+    await waitFor(() => expect((screen.getByLabelText('開始月') as HTMLSelectElement).value).toBe(from6));
+    // 企業種別で絞る（先頭の種別）
+    fireEvent.click(screen.getByRole('group', { name: '企業種別' }).querySelector('input[type=checkbox]')!);
+    await waitFor(() => expect(window.location.search).toContain('dtype='));
+    const type = new URLSearchParams(window.location.search).get('dtype')!;
+    const dType = buildDashboard(filterStats(f.stats.rows, { ...base, from: from6, types: [type] }), all.filter((m) => m >= from6));
+    await waitFor(() => expect(kpi('total')).toBe(fmtInt(dType.total)));
+    expect(panel.querySelector('.fp-summary')?.textContent).toContain('6 か月');
+    // リセットで既定（直近 12 か月・すべて）に戻る（タブと棒の切り口は残る）
+    fireEvent.click(within(panel).getByRole('button', { name: 'リセット' }));
     await waitFor(() => expect(kpi('total')).toBe(fmtInt(d.total)));
+    expect(window.location.search).not.toContain('dfrom=');
     expect(window.location.search).toContain('tab=dashboard');
+    expect((within(panel).getByRole('button', { name: 'リセット' }) as HTMLButtonElement).disabled).toBe(true);
     // 登録タブへ戻れる
     fireEvent.click(screen.getByRole('tab', { name: '理由の登録' }));
     await waitFor(() => expect(window.location.search).not.toContain('tab='));

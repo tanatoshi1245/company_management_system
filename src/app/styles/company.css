@@ -4,11 +4,6 @@
 .co-title h1 { font-size: var(--fs-20); margin: 2px 0 6px; }
 .co-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-12); }
 .chip-text { color: var(--ink-soft); border: 1px solid var(--rule); padding: 1px 7px; border-radius: var(--radius); }
-.co-head-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); }
-.co-head-actions .field > span { font-size: var(--fs-11); font-weight: 700; color: var(--muted); }
-.co-head-actions .field.period { display: flex; align-items: center; gap: 4px; }
-.co-head-actions .field.period > span:first-child { margin-right: 2px; }
-.co-head-actions .field.period .sep { color: var(--muted); }
 .co-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--rule); }
 @media (max-width: 760px) { .co-cards { grid-template-columns: 1fr; } }
 .co-cards .stat .v.period { font-size: var(--fs-16); }
@@ -140,10 +135,3 @@ dl.kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .card-head .segmented { margin-left: auto; }
 /* スカウト未利用のダッシュボード: 最多の理由のタイルは文字なので小さめにして折り返す */
 .stat .v.top-reason { font-size: var(--fs-14); white-space: normal; line-height: 1.35; padding-top: 3px; }
-/* 期間の粒度（月別 / 週別 / 日別）: 粒度の切替と開始〜終了を 1 行に（狭いときは折り返す） */
-.co-head-actions .field.period { flex-wrap: wrap; row-gap: 6px; }
-.co-head-actions .field.period input[type='date'] { width: 140px; }
-/* スカウト未利用のダッシュボードの期間（開始月〜終了月） */
-.sticky-bar .field.period { display: inline-flex; align-items: center; gap: 4px; }
-.sticky-bar .field.period > span:first-child { font-size: var(--fs-11); font-weight: 700; color: var(--muted); letter-spacing: 0.04em; margin-right: 2px; }
-.sticky-bar .field.period .sep { color: var(--muted); }

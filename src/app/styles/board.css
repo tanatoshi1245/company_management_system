@@ -45,12 +45,16 @@
 .industry-pop label .cnt { margin-left: auto; color: var(--muted); font-family: var(--font-body); font-variant-numeric: tabular-nums; }
 
 /* マトリクス・ヒートマップ */
-.board-wrap { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-lg); box-shadow: var(--shadow-100); overflow: auto; max-height: calc(100vh - 140px); }
+/* 表はページ全体のスクロールで見る（表だけが縦にスクロールする枠は 2026-11-30 に廃止。ユーザー指示）。
+   見出しは、画面の上に固定した絞り込み行（.sticky-bar。高さは --board-sticky-top に書き出す）のすぐ下に固定する */
+/* 画面が狭くて表が横にはみ出すときは、ページ全体を横にスクロールする。表の枠は表と同じ幅に広げる（枠から表がはみ出さないように）。
+   角丸からセルの背景がはみ出さないよう overflow: clip（スクロールの枠は作らないので、見出しの固定はページのスクロールに対して効く） */
+.board-wrap { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-lg); box-shadow: var(--shadow-100); width: max-content; min-width: 100%; overflow: clip; }
 table.board { border-collapse: separate; border-spacing: var(--cell-gap); width: max-content; min-width: 100%; font-size: var(--fs-12); }
-table.board thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); text-align: left; font-size: var(--fs-11); color: var(--muted); font-weight: 700; letter-spacing: 0.03em; padding: 4px 6px; white-space: nowrap; border-bottom: 1px solid var(--rule-strong); vertical-align: bottom; }
-table.board thead tr.groups th { top: 0; border-bottom: 0; color: var(--ink-soft); padding-bottom: 0; text-align: center; font-size: var(--fs-11); }
+table.board thead th { position: sticky; top: var(--board-sticky-top, 0px); z-index: 3; background: var(--surface); text-align: left; font-size: var(--fs-11); color: var(--muted); font-weight: 700; letter-spacing: 0.03em; padding: 4px 6px; white-space: nowrap; border-bottom: 1px solid var(--rule-strong); vertical-align: bottom; }
+table.board thead tr.groups th { top: var(--board-sticky-top, 0px); border-bottom: 0; color: var(--ink-soft); padding-bottom: 0; text-align: center; font-size: var(--fs-11); }
 table.board thead tr.groups th.first { text-align: left; }
-table.board thead tr.metrics th { top: 20px; }
+table.board thead tr.metrics th { top: calc(var(--board-sticky-top, 0px) + 20px); }
 /* 上下統合の列見出し（最終ログイン・契約残。グループ行に rowSpan=2 で置く）: 列見出しと同じ見た目で縦は中央 */
 table.board thead tr.groups th.merged { text-align: right; border-bottom: 1px solid var(--rule-strong); color: var(--muted); padding: 4px 6px; vertical-align: middle; }
 table.board thead tr.groups th.merged[aria-sort] { color: var(--heading); }

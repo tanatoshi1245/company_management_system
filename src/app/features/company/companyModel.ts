@@ -146,6 +146,96 @@ export function resolveDateRange(d: CompanyDetailResponse, grain: 'week' | 'day'
   return { dfrom: clamp(from), dto: to };
 }
 
+/** 期間のクイック選択（プリセット）1 件。月別は from / to（月）、週別 / 日別は dfrom / dto（日付） */
+export interface PeriodPreset {
+  key: string;
+  /** 個数（か月 / 週 / 日）。0 = 既定（月別の「契約開始から」）・当月など個数で表さないもの */
+  n: number;
+  from?: string;
+  to?: string;
+  dfrom?: string;
+  dto?: string;
+}
+
+/** 粒度ごとのクイック選択。月別 = 契約開始から（既定）/ 直近 3・6・12 か月、週別 = 直近 4・12・26 週、日別 = 直近 7・30・90 日。終わりはいつも最新（当月 / データ最終日） */
+export function periodPresets(d: CompanyDetailResponse, grain: Grain): PeriodPreset[] {
+  const months = d.meta.months;
+  const { min, max } = dateWindow(d);
+  if (grain === 'month') {
+    const last = months[months.length - 1];
+    const start = monthOf(d.company.contract.from);
+    const contractFrom = start > months[0] ? (start > last ? last : start) : months[0];
+    const back = (n: number) => months[Math.max(0, months.length - n)];
+    return [{ key: 'contract', n: 0, from: contractFrom, to: last }, ...[3, 6, 12].map((n) => ({ key: `m${n}`, n, from: back(n), to: last }))];
+  }
+  if (grain === 'week') {
+    return [4, 12, 26].map((n) => {
+      const from = addDays(startOfWeek(max), -7 * (n - 1));
+      return { key: `w${n}`, n, dfrom: from < min ? min : from, dto: max };
+    });
+  }
+  return [7, 30, 90].map((n) => {
+    const from = addDays(max, -(n - 1));
+    return { key: `d${n}`, n, dfrom: from < min ? min : from, dto: max };
+  });
+}
+
+/** いまの期間がプリセットと同じか */
+export function isPresetActive(sel: PeriodSelection, p: PeriodPreset): boolean {
+  return sel.grain === 'month' ? sel.from === p.from && sel.to === p.to : sel.dfrom === p.dfrom && sel.dto === p.dto;
+}
+
+/** 期間の長さ（月別 = 月数、週別 = 週数、日別 = 日数） */
+export function periodLength(d: CompanyDetailResponse, sel: PeriodSelection): number {
+  if (sel.grain === 'month') return d.meta.months.filter((m) => m >= sel.from && m <= sel.to).length;
+  const days = rangeDays(sel.dfrom, sel.dto);
+  return sel.grain === 'week' ? Math.ceil(rangeDays(startOfWeek(sel.dfrom), sel.dto) / 7) : days;
+}
+
+/**
+ * 期間を同じ長さだけ前（dir = -1）/ 後（+1）へずらす。窓（月別 = マートの月、週別 / 日別 = 窓の最初の月の 1 日〜データ最終日）の外へは出さない。
+ * 動かせないときは null（ボタンを無効にする）
+ */
+export function shiftPeriod(d: CompanyDetailResponse, sel: PeriodSelection, dir: -1 | 1): { from?: string; to?: string; dfrom?: string; dto?: string } | null {
+  if (sel.grain === 'month') {
+    const months = d.meta.months;
+    const i = months.indexOf(sel.from);
+    const j = months.indexOf(sel.to);
+    if (i < 0 || j < 0) return null;
+    const len = j - i + 1;
+    const ni = i + dir * len;
+    const nj = j + dir * len;
+    // 端に当たるときは、端までの分だけずらす（長さは保つ）
+    const shift = dir < 0 ? Math.max(ni, 0) - i : Math.min(nj, months.length - 1) - j;
+    if (shift === 0) return null;
+    return { from: months[i + shift], to: months[j + shift] };
+  }
+  const { min, max } = dateWindow(d);
+  if (sel.grain === 'week') {
+    const s = startOfWeek(sel.dfrom);
+    const weeks = Math.ceil(rangeDays(s, sel.dto) / 7);
+    const ns = addDays(s, dir * 7 * weeks);
+    const ne = addDays(ns, 7 * weeks - 1);
+    if (dir < 0 && addDays(s, -1) < min) return null;
+    if (dir > 0 && sel.dto >= max) return null;
+    return { dfrom: ns < min ? min : ns, dto: ne > max ? max : ne };
+  }
+  const len = rangeDays(sel.dfrom, sel.dto);
+  if (dir < 0 && sel.dfrom <= min) return null;
+  if (dir > 0 && sel.dto >= max) return null;
+  let ns = addDays(sel.dfrom, dir * len);
+  let ne = addDays(sel.dto, dir * len);
+  if (ns < min) {
+    ns = min;
+    ne = addDays(min, len - 1);
+  }
+  if (ne > max) {
+    ne = max;
+    ns = addDays(max, -(len - 1));
+  }
+  return { dfrom: ns < min ? min : ns, dto: ne };
+}
+
 /** URL の from / to / account / grain / dfrom / dto を検証して確定させる（窓の外・逆順・無いアカウントは既定に戻す） */
 export function resolvePeriod(d: CompanyDetailResponse, url: { from: string; to: string; account: string; job?: string; grain?: string; dfrom?: string; dto?: string }): PeriodSelection {
   const def = defaultPeriod(d);

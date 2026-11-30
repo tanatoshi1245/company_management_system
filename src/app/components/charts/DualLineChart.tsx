@@ -25,9 +25,12 @@ export function niceMax(v: number): number {
   return m * p;
 }
 
-/** 0〜max の目盛。件数（整数）の軸で 12.5 のような端数が出ないよう、4 等分できなければ 5 等分 / 2 等分にする（max = 50 → 0, 10, …, 50） */
+/**
+ * 0〜max の目盛。件数（整数）の軸で 12.5 のような端数が出ないよう、4 等分できなければ 5 等分 / 2 等分にする（max = 50 → 0, 10, …, 50）。
+ * max が 1〜3 のときは 1 刻み（0.5 刻みにすると、整数に丸めた目盛が 1, 2, 2 のように重なる。日別は件数が小さいのでよく起きる）
+ */
 export function axisTicks(max: number): number[] {
-  const parts = max < 4 || Number.isInteger(max / 4) ? 4 : Number.isInteger(max / 5) ? 5 : 2;
+  const parts = Number.isInteger(max) && max >= 1 && max < 4 ? max : max < 4 || Number.isInteger(max / 4) ? 4 : Number.isInteger(max / 5) ? 5 : 2;
   return Array.from({ length: parts + 1 }, (_, i) => (max * i) / parts);
 }
 

@@ -6,6 +6,7 @@ import { companyTypeLabel, contractPlanLabel } from '../../../../shared/i18n/lab
 import { trv } from '../../../../shared/i18n/values';
 import { tc } from '../../../i18n/common';
 import { Chip } from '../../../components/ui/Chip';
+import { useStickyHeight } from '../../../components/ui/FilterPanel';
 import { Icon } from '../../../components/ui/Icon';
 import { t as tHome } from '../locale';
 
@@ -64,6 +65,8 @@ export function MultiPick({ label, ariaLabel, options, value, onChange, isDefaul
 
 /** 固定のフィルタ行（契約中の企業が対象）。担当=自分・CS 担当・企業種別・契約体系・契約終了・検索。状態は URL に保持される */
 export function BoardFilterBar(p: Props) {
+  // 絞り込み行の高さを書き出し、表の見出しをそのすぐ下に固定する（表はページ全体のスクロールで見る）
+  const barRef = useStickyHeight<HTMLDivElement>('--board-sticky-top');
   const [q, setQ] = useState(p.filters.q);
   useEffect(() => setQ(p.filters.q), [p.filters.q]);
   useEffect(() => {
@@ -85,7 +88,7 @@ export function BoardFilterBar(p: Props) {
   // 担当が未設定の選択肢（キーは (未設定) のまま、表示名だけ言語に従う）
   const ownerOptions = p.owners.map((o) => (o.key === NO_OWNER_KEY ? { key: o.key, label: trv(o.label), title: trv(o.name), count: o.count } : { key: o.key, label: o.label, title: o.name, count: o.count }));
   return (
-    <div className="sticky-bar" role="search" aria-label={c.filter}>
+    <div className="sticky-bar" role="search" aria-label={c.filter} ref={barRef}>
       <Chip label={c.mineOnly} on={p.filters.mine} onClick={() => p.onChange({ mine: !p.filters.mine })} count={p.mineCount} disabled={p.mineCount === 0 && !p.filters.mine} title={p.mineCount === 0 ? t.mineNone : t.mineTitle} icon={<Icon name="filter" size={14} />} />
       <MultiPick label={c.csOwner} ariaLabel={c.csOwner} options={ownerOptions} value={p.filters.owner} onChange={(owner) => p.onChange({ owner })} />
       <MultiPick label={c.companyType} ariaLabel={c.companyType} options={typeOptions} value={p.filters.type} onChange={(type) => p.onChange({ type })} isDefault={typeIsDefault} />

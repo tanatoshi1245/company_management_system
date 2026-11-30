@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ScoutUnusedStatsResponseSchema } from '../../../../shared/schema/scoutUnused';
-import { CONTRACT_PLANS, RARE_CONTRACT_PLANS, contractPlanKey, surname } from '../../../../shared/labels';
-import { contractPlanLabel, reasonLabel, reasonShortLabel } from '../../../../shared/i18n/labels';
+import { COMPANY_TYPES, CONTRACT_PLANS, RARE_CONTRACT_PLANS, contractPlanKey, surname } from '../../../../shared/labels';
+import { companyTypeLabel, contractPlanLabel, reasonLabel, reasonShortLabel } from '../../../../shared/i18n/labels';
 import { fmtMonthJa, fmtMonthShort } from '../../../../shared/calendar/periods';
 import { useResource } from '../../../lib/useResource';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Notice } from '../../../components/ui/Notice';
-import { Icon } from '../../../components/ui/Icon';
+import { FilterChip, FilterGroup, FilterPanel } from '../../../components/ui/FilterPanel';
 import { Help } from '../../../components/ui/Help';
 import { Segmented } from '../../../components/ui/Segmented';
 import { DualLineChart } from '../../../components/charts/DualLineChart';
@@ -16,23 +16,27 @@ import { MultiPick } from '../../home/components/BoardFilterBar';
 import { fmtInt, fmtNum, fmtRate } from '../../../lib/format';
 import { tc } from '../../../i18n/common';
 import { t as tScout } from '../locale';
-import { NO_REP_KEY, OTHER_KEY, TOP_REASONS, buildDashboard, filterStats, repKey, type DashFilters } from '../dashboardModel';
+import { NO_REP_KEY, OTHER_KEY, TOP_REASONS, buildDashboard, dashPreset, filterStats, repKey, typeKey, type DashFilters } from '../dashboardModel';
 
 export interface DashboardUrl {
   dfrom: string;
   dto: string;
   drep: string;
   dplan: string;
+  dtype: string;
   dby: '' | 'rep';
 }
 
 /** 既定の期間: データのある直近 12 か月 */
 export const DEFAULT_DASH_MONTHS = 12;
+/** 期間のクイック選択（直近 n か月。0 = 全期間） */
+const DASH_PRESETS = [3, 6, 12, 0];
 
 /**
  * ダッシュボードタブ: スカウト未利用の理由の集計（2024-05 以降）。
  * 理由の月別推移（折れ線。上位 5 + その他）/ 理由ごとの構成比（円。上位 5 + その他）/ 登録数（棒。月別 ⇄ CS 担当別）。
- * 絞り込み（期間・CS 担当・契約体系）はブラウザ側で再計算する（取得は 1 回）。理由の色は理由ごとに固定
+ * 絞り込みパネル（期間（前へ / 次へ・クイック選択）・CS 担当・契約体系・企業種別。下段に表示中の条件の要約・選択中の条件（✕ で外す）・リセット）は
+ * ブラウザ側で再計算する（取得は 1 回）。理由の色は理由ごとに固定
  */
 export function DashboardTab({ url, setUrl }: { url: DashboardUrl; setUrl: (patch: Partial<DashboardUrl>) => void }) {
   const t = tScout().dash;
@@ -47,9 +51,9 @@ export function DashboardTab({ url, setUrl }: { url: DashboardUrl; setUrl: (patc
     const defFrom = all[Math.max(0, all.indexOf(to) - (DEFAULT_DASH_MONTHS - 1))];
     let from = all.includes(url.dfrom) ? url.dfrom : defFrom;
     if (from > to) from = to;
-    return { from, to, reps: split(url.drep), plans: split(url.dplan) };
+    return { from, to, reps: split(url.drep), plans: split(url.dplan), types: split(url.dtype) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, url.dfrom, url.dto, url.drep, url.dplan]);
+  }, [all, url.dfrom, url.dto, url.drep, url.dplan, url.dtype]);
   const months = useMemo(() => (filters ? all.filter((m) => m >= filters.from && m <= filters.to) : []), [all, filters]);
   const dash = useMemo(() => (stats.data && filters ? buildDashboard(filterStats(stats.data.rows, filters), months) : null), [stats.data, filters, months]);
   /** CS 担当の選択肢（他のフィルタを通った行。理由のある登録の多い順。選択中は 0 件でも残す） */
@@ -74,6 +78,16 @@ export function DashboardTab({ url, setUrl }: { url: DashboardUrl; setUrl: (patc
     for (const r of filterStats(stats.data.rows, filters, 'plans')) if (r.reason !== null) m.set(contractPlanKey(r.plan), (m.get(contractPlanKey(r.plan)) ?? 0) + r.n);
     return CONTRACT_PLANS.filter((k) => k !== 'success' && (!RARE_CONTRACT_PLANS.has(k) || m.get(k) || filters.plans.includes(k))).map((k) => ({ key: k as string, label: contractPlanLabel(k), count: m.get(k) ?? 0 }));
   }, [stats.data, filters]);
+  /** 企業種別の選択肢（今日の企業種別。登録のある種別と選択中の種別だけ） */
+  const types = useMemo(() => {
+    if (!stats.data || !filters) return [];
+    const m = new Map<string, number>();
+    for (const r of filterStats(stats.data.rows, filters, 'types')) if (r.reason !== null) m.set(typeKey(r), (m.get(typeKey(r)) ?? 0) + r.n);
+    const sel = filters.types ?? [];
+    const known = COMPANY_TYPES.filter((k) => m.get(k) || sel.includes(k)) as string[];
+    const extra = [...new Set([...m.keys(), ...sel])].filter((k) => !known.includes(k)).sort();
+    return [...known, ...extra].map((k) => ({ key: k, label: companyTypeLabel(k), count: m.get(k) ?? 0 }));
+  }, [stats.data, filters]);
 
   if (stats.error) return <Notice tone="error">{stats.error.message}</Notice>;
   if (!stats.data || !filters || !dash) {
@@ -90,40 +104,97 @@ export function DashboardTab({ url, setUrl }: { url: DashboardUrl; setUrl: (patc
   }
   const range = `${fmtMonthJa(filters.from)}${c0.rangeSep}${fmtMonthJa(filters.to)}`;
   const lead = t.lead(range, fmtInt(dash.total));
-  const filtering = Boolean(url.dfrom || url.dto || url.drep || url.dplan);
+  const filtering = Boolean(url.dfrom || url.dto || url.drep || url.dplan || url.dtype);
+  const selTypes = filters.types ?? [];
+  /** 期間を URL に書く（既定 = 直近 12 か月 と同じなら URL から外す） */
+  const setPeriod = (from: string, to: string) => {
+    const def = dashPreset(all, DEFAULT_DASH_MONTHS);
+    setUrl(from === def.from && to === def.to ? { dfrom: '', dto: '' } : { dfrom: from, dto: to });
+  };
+  /** 期間を同じ月数だけ前 / 後へずらす（データのある月の端まで） */
+  const shift = (dir: -1 | 1): { from: string; to: string } | null => {
+    const i = all.indexOf(filters.from);
+    const j = all.indexOf(filters.to);
+    const len = j - i + 1;
+    const move = dir < 0 ? Math.max(i - len, 0) - i : Math.min(j + len, all.length - 1) - j;
+    return move === 0 ? null : { from: all[i + move], to: all[j + move] };
+  };
+  const prev = shift(-1);
+  const next = shift(1);
+  const repLabel = (k: string) => reps.find((r) => r.key === k)?.label ?? k;
   const seriesLabel = (key: string) => (key === OTHER_KEY ? t.otherReasons : reasonShortLabel(key));
   const top = dash.reasons[0] ?? null;
   const by = url.dby === 'rep' ? 'rep' : 'month';
   const monthsDesc = [...all].reverse();
   return (
     <div role="tabpanel" id="su-panel-dashboard" aria-labelledby="su-tab-dashboard" className={stats.refreshing ? 'visually-dim' : ''}>
-      <div className="sticky-bar" role="search" aria-label={c0.filter}>
-        <div className="field period" role="group" aria-label={t.period}>
-          <span>{t.period}</span>
-          <select className="ctl" value={filters.from} aria-label={t.fromAria} onChange={(e) => setUrl({ dfrom: e.target.value, dto: e.target.value > filters.to ? e.target.value : filters.to })}>
-            {monthsDesc.map((m) => (
-              <option key={m} value={m}>
-                {fmtMonthJa(m)}
-              </option>
+      <FilterPanel
+        ariaLabel={t.filterAria}
+        sticky
+        testId="su-filter"
+        quickLabel={t.quick}
+        quick={DASH_PRESETS.map((n) => {
+          const p = dashPreset(all, n);
+          const on = p.from === filters.from && p.to === filters.to;
+          // データの月数以上のプリセットは「全期間」と同じになるので出さない
+          if (n > 0 && n >= all.length) return null;
+          return (
+            <button key={n} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setPeriod(p.from, p.to)}>
+              {n > 0 ? t.preset.month(n) : t.preset.all}
+            </button>
+          );
+        })}
+        summary={t.summary(range, months.length, fmtInt(dash.total))}
+        chips={
+          <>
+            {filters.reps.map((k) => (
+              <FilterChip key={`rep-${k}`} label={t.chip(c0.csOwner, repLabel(k))} removeLabel={t.remove(repLabel(k))} onRemove={() => setUrl({ drep: filters.reps.filter((x) => x !== k).join(',') })} />
             ))}
-          </select>
-          <span className="sep">{c0.rangeSep}</span>
-          <select className="ctl" value={filters.to} aria-label={t.toAria} onChange={(e) => setUrl({ dto: e.target.value, dfrom: e.target.value < filters.from ? e.target.value : filters.from })}>
-            {monthsDesc.map((m) => (
-              <option key={m} value={m}>
-                {fmtMonthJa(m)}
-              </option>
+            {filters.plans.map((k) => (
+              <FilterChip key={`plan-${k}`} label={t.chip(c0.contractPlan, contractPlanLabel(k))} removeLabel={t.remove(contractPlanLabel(k))} onRemove={() => setUrl({ dplan: filters.plans.filter((x) => x !== k).join(',') })} />
             ))}
-          </select>
-        </div>
-        <MultiPick label={c0.csOwner} ariaLabel={c0.csOwner} options={reps} value={filters.reps} onChange={(v) => setUrl({ drep: v.join(',') })} />
-        <MultiPick label={c0.contractPlan} ariaLabel={c0.contractPlan} options={plans} value={filters.plans} onChange={(v) => setUrl({ dplan: v.join(',') })} />
-        {filtering ? (
-          <button type="button" className="btn ghost sm" onClick={() => setUrl({ dfrom: '', dto: '', drep: '', dplan: '' })}>
-            <Icon name="close" size={14} /> {c0.clear}
+            {selTypes.map((k) => (
+              <FilterChip key={`type-${k}`} label={t.chip(c0.companyType, companyTypeLabel(k))} removeLabel={t.remove(companyTypeLabel(k))} onRemove={() => setUrl({ dtype: selTypes.filter((x) => x !== k).join(',') })} />
+            ))}
+          </>
+        }
+        actions={
+          <button type="button" className="btn ghost sm" disabled={!filtering} title={t.resetTitle} onClick={() => setUrl({ dfrom: '', dto: '', drep: '', dplan: '', dtype: '' })}>
+            {t.reset}
           </button>
-        ) : null}
-      </div>
+        }
+      >
+        <FilterGroup label={t.period}>
+          <div className="fp-period">
+            <button type="button" className="step" aria-label={t.prev} title={t.prev} disabled={!prev} onClick={() => (prev ? setPeriod(prev.from, prev.to) : undefined)}>
+              ‹
+            </button>
+            <select className="ctl" value={filters.from} aria-label={t.fromAria} onChange={(e) => setPeriod(e.target.value, e.target.value > filters.to ? e.target.value : filters.to)}>
+              {monthsDesc.map((m) => (
+                <option key={m} value={m}>
+                  {fmtMonthJa(m)}
+                </option>
+              ))}
+            </select>
+            <span className="sep">{c0.rangeSep}</span>
+            <select className="ctl" value={filters.to} aria-label={t.toAria} onChange={(e) => setPeriod(e.target.value < filters.from ? e.target.value : filters.from, e.target.value)}>
+              {monthsDesc.map((m) => (
+                <option key={m} value={m}>
+                  {fmtMonthJa(m)}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="step" aria-label={t.next} title={t.next} disabled={!next} onClick={() => (next ? setPeriod(next.from, next.to) : undefined)}>
+              ›
+            </button>
+          </div>
+        </FilterGroup>
+        <FilterGroup label={t.segment} grow>
+          <MultiPick label={c0.csOwner} ariaLabel={c0.csOwner} options={reps} value={filters.reps} onChange={(v) => setUrl({ drep: v.join(',') })} />
+          <MultiPick label={c0.contractPlan} ariaLabel={c0.contractPlan} options={plans} value={filters.plans} onChange={(v) => setUrl({ dplan: v.join(',') })} />
+          <MultiPick label={c0.companyType} ariaLabel={c0.companyType} options={types} value={selTypes} onChange={(v) => setUrl({ dtype: v.join(',') })} />
+        </FilterGroup>
+      </FilterPanel>
       {dash.total === 0 ? (
         <div className="empty">
           <b>{t.noData}</b>
