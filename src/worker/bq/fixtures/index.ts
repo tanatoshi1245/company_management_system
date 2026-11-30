@@ -2,7 +2,7 @@ import type { BuiltQuery } from '../params';
 import type { Row } from '../parseRows';
 import { todayJst } from '../../../shared/calendar/periods';
 import { mockCompanyLogin, mockCompanyMaster, mockCompanyMonthly, mockIndustryBenchmark } from './board';
-import { mockApplicationCohort, mockBenchSeries, mockCompanyAccountMonthlyOne, mockCompanyJobMonthlyOne, mockCompanyJobs, mockCompanyLoginOne, mockCompanyMasterOne, mockCompanyMonthlyOne, mockDailyUsage, mockMemberAttributes, mockScoutCohort } from './company';
+import { mockApplicationCohort, mockBenchSeries, mockCompanyAccountMonthlyOne, mockCompanyDaily, mockCompanyJobDailyOne, mockCompanyJobMonthlyOne, mockCompanyJobs, mockCompanyJobsDaily, mockCompanyOwners, mockCompanyLoginOne, mockMemberAttributesDaily, mockScoutUnusedStats, mockCompanyMasterOne, mockCompanyMonthlyOne, mockDailyUsage, mockMemberAttributes, mockScoutCohort } from './company';
 
 export function paramValue(q: BuiltQuery, name: string): string | null {
   const v = q.params.find((x) => x.name === name)?.parameterValue.value;
@@ -49,6 +49,18 @@ export function mockRows(q: BuiltQuery): Row[] {
       return mockCompanyJobs(paramValue(q, 'id') ?? '', paramValue(q, 'from') ?? '2000-01-01', paramValue(q, 'to') ?? '2999-12-01', paramValue(q, 'account'));
     case 'company_job_monthly_one':
       return mockCompanyJobMonthlyOne(paramValue(q, 'id') ?? '', paramValue(q, 'job') ?? '', paramValue(q, 'from') ?? '2000-01-01', paramValue(q, 'to') ?? '2999-12-01', paramValue(q, 'account'));
+    case 'member_attributes_daily':
+      return mockMemberAttributesDaily(paramValue(q, 'id') ?? '', paramValue(q, 'from') ?? '2000-01-01', paramValue(q, 'to') ?? '2999-12-01', paramValue(q, 'account'), paramValue(q, 'job'));
+    case 'company_jobs_daily':
+      return mockCompanyJobsDaily(paramValue(q, 'id') ?? '', paramValue(q, 'from') ?? '2000-01-01', paramValue(q, 'to') ?? '2999-12-01', paramValue(q, 'account'));
+    case 'company_daily':
+      return mockCompanyDaily(paramValue(q, 'id') ?? '', paramValue(q, 'from') ?? '2000-01-01', paramValue(q, 'to') ?? '2999-12-01', paramValue(q, 'account'));
+    case 'company_job_daily_one':
+      return mockCompanyJobDailyOne(paramValue(q, 'id') ?? '', paramValue(q, 'job') ?? '', paramValue(q, 'from') ?? '2000-01-01', paramValue(q, 'to') ?? '2999-12-01', paramValue(q, 'account'));
+    case 'scout_unused_stats':
+      return mockScoutUnusedStats();
+    case 'company_owners':
+      return mockCompanyOwners();
     case 'bench_series':
       return mockBenchSeries(paramValue(q, 'industry') ?? '', paramValue(q, 'company_type') ?? '');
     default:

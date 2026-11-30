@@ -1,16 +1,21 @@
-import { EMPTY_TARGETS, hasAnyTarget, sameTargets, STAGE_TARGET_KEYS, STAGE_TARGET_LABEL, TARGET_METRIC_LABEL, TARGET_METRICS, type PlanDefaultValues, type StageTargetKey, type TargetMetric, type TargetRecord, type TargetValues, planDefaultsToTargets } from '../../../shared/schema/targets';
+import { EMPTY_TARGETS, hasAnyTarget, sameTargets, STAGE_TARGET_KEYS, stageTargetLabel, TARGET_METRICS, targetMetricLabel, type PlanDefaultValues, type StageTargetKey, type TargetMetric, type TargetRecord, type TargetValues, planDefaultsToTargets } from '../../../shared/schema/targets';
 import { addMonths } from '../../../shared/calendar/periods';
 
 export type GridKey = TargetMetric | `stage.${StageTargetKey}`;
+/** グリッドの行。表示名は言語で変わるので持たない（行は `gridRowLabel(key)`、グループは locale.ts の `grid.group`） */
 export interface GridRow {
   key: GridKey;
-  label: string;
-  group: '実績' | '選考段階';
+  group: 'actual' | 'stage';
 }
 export const GRID_ROWS: GridRow[] = [
-  ...TARGET_METRICS.map((k): GridRow => ({ key: k, label: TARGET_METRIC_LABEL[k], group: '実績' })),
-  ...STAGE_TARGET_KEYS.map((k): GridRow => ({ key: `stage.${k}`, label: STAGE_TARGET_LABEL[k], group: '選考段階' })),
+  ...TARGET_METRICS.map((k): GridRow => ({ key: k, group: 'actual' })),
+  ...STAGE_TARGET_KEYS.map((k): GridRow => ({ key: `stage.${k}`, group: 'stage' })),
 ];
+
+/** 行の表示名（今の言語。描画のたびに呼ぶ） */
+export function gridRowLabel(key: GridKey): string {
+  return key.startsWith('stage.') ? stageTargetLabel(key.slice(6) as StageTargetKey) : targetMetricLabel(key as TargetMetric);
+}
 
 /** フォームの列: from の前月から 12 か月 */
 export const GRID_MONTHS = 12;

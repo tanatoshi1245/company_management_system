@@ -11,6 +11,10 @@ status: active
 ## 役割
 1 社の契約（期間・残日数）・最終ログインと、3 タブ（求人の実績 / スカウトの実績 / 選考状況。2026-10-30〜）: 選択期間の実績カード・閲覧と応募の推移・誰が求人を見ているか（閲覧 / 応募）・求人ごとの実績の表（求人フィルタ。選ぶとカード・推移・円グラフ・選考状況がその求人の分）/ スカウトの実績カード・送信と興味あり返信の推移・誰にスカウトを送っているか（送信 / 興味あり）・スカウト未利用状況 / 選考状況（面接調整中 → 採用 の 6 枚）を見る。期間（開始月〜終了月）と、複数アカウント（直接 + 紹介 など）の企業はアカウント種別で、実績・推移・円グラフを切り替えられる（2026-10-30〜）。契約時の目標との比較は 2026-10-27 から非表示（`components/TargetVsActualPanel.tsx` は残す）。
 
+**2026-11-30 の追加**: ① 期間の粒度 **月別 / 週別 / 日別**（ヘッダの切替。週別 = 月曜始まり・既定 12 週、日別 = 既定 30 日・最大 93 日）。週別 / 日別ではカード・推移を `/series`（日次マート）から、円グラフと求人の表を同じ API に日付を渡して取る ② ヘッダに**契約体系**のチップ（企業種別マスター = 働くDB の契約が元。マウスオーバーで出所）③ 求人の表に**更新日**の列と**「掲載中のみ」**の絞り込み ④ 文言は日本語 / 英語（`locale.ts` = ページ本体・ヘッダ・求人の表・推移、`locale.panels.ts` = その他のパネル）。
+
+**2026-11-30 の追加 2（絞り込みパネル）**: 期間の粒度・期間・アカウントの操作を、ヘッダから `components/CompanyFilterBar.tsx`（ヘッダとタブの間。スクロールしても画面の上に残る）へ移した。上段は左から固定の順・固定の幅で 期間の粒度 → 期間（前へ / 開始 / 〜 / 終了 / 次へ）→ アカウント。期間の枠は `.fp-period` の固定グリッド（30px / 150px / 14px / 150px / 30px）で、月・週のプルダウンと日付の入力を同じ幅に入れ替えるので、**粒度を切り替えても操作の位置が動かない**（ユーザー指示）。クイック選択（`periodPresets`: 月別 = 契約開始から / 直近 3・6・12 か月、週別 = 直近 4・12・26 週、日別 = 直近 7・30・90 日）はボタンが粒度で変わるので上段には置かず、下段の左に置く（上段が折り返してパネルの高さが粒度で変わるのを防ぐ）。前へ / 次へ（`shiftPeriod`）は期間の長さ分だけずらし、窓の端では押せない。下段は クイック選択・表示中の期間の要約（`periodLength`）・選択中の条件のチップ（アカウント / 求人 / 掲載中のみ。✕ で外す）・リセット（期間・粒度・アカウント・求人・掲載中のみ を既定へ）。パネルの部品は `src/app/components/ui/FilterPanel.tsx`（`FilterPanel` / `FilterGroup` / `FilterChip`）
+
 ## 依存するデータ（画面要素 → API → マート列 → BQ 元テーブル）
 | 画面要素 | API | マート.列 | BQ 元テーブル |
 |---|---|---|---|
@@ -24,12 +28,16 @@ status: active
 | 掲載した求人の条件（日本語レベル / 英語レベル / 勤務地 / 職種 / 年収幅 の円グラフ。求人の表の右。試作） | 同上（`rows[].cond`） | `cms_company_job_monthly.job_japanese_level / job_english_level / job_location / job_occupation / job_salary_band`（求人 1 件 = 1。直接応募は除く） | jobs_all |
 | 閲覧と応募の推移・スカウト送信と興味あり返信の推移（どちらも同じ目盛の 1 軸。各月の数値はホバーのみ） | 同上 | `cms_company_monthly`（選択期間・契約期間中。種別は `accountMonthly`） | 同上 |
 | 誰が求人を見ているか（閲覧 / 応募。求人選択時はその求人）/ 誰にスカウトを送っているか（送信 / 興味あり）（属性タブ 8 種の円グラフ） | `GET /api/companies/:id/attributes?from&to&account&job` | `cms_scout_member_attributes_monthly`（`kind` = view / application / scout を期間・アカウント種別で SUM。語学レベルは番号の降順） | member_job_detail_views / member_applications / scouts × member_details × member_profile_latest |
+| 週別 / 日別のカード・推移（2026-11-30〜） | `GET /api/companies/:id/series?from&to&grain&account&job` | `cms_company_daily`（企業 × 種別 × 日）、求人選択時は `cms_company_job_daily`。月で足すと `cms_company_monthly` に一致 | scouts, scout_histories, member_applications, member_job_detail_views |
+| 週別 / 日別の円グラフ・求人の表 | `/attributes` / `/jobs` に日付（`YYYY-MM-DD`）を渡す | `cms_member_attributes_daily`、`cms_company_job_daily`（+ 求人の属性は `cms_company_job_monthly`） | 同上 |
+| 求人の表の 更新日 / 掲載中のみ | `/jobs`（`rows[].updatedOn / live`） | `cms_company_job_monthly.job_updated_on / is_published_now` | jobs_all.recruitment_updated_at, active_jobs |
+| ヘッダの契約体系 | `GET /api/companies/:id`（`company.contractPlan / contractSrc / contractSrcDate / service`） | `cms_company_master.contract_plan_unified / contract_source / contract_source_date / htdb_service` | company_effect_summary_daily_contract, htdb_company_contracts |
 | スカウト未利用状況（対象月・理由・補足・出所。「理由を登録する」→ `/scout-unused`） | 同上 + D1 `scout_unused_entries`（API が重ねる） | `cms_company_master.scout_unused_json` | scout_unused_companies_monthly |
 
 全体の表は [`docs/データ紐付け.md`](../../../../docs/データ紐付け.md)。
 
 ## URL 状態
-`from=YYYY-MM` / `to=YYYY-MM`（期間。既定は契約開始月（窓より前なら窓の先頭）〜当月）、`account=<直接|紹介|派遣>`（アカウント種別。空 = 全体。複数アカウント企業だけ）、`tab=jobs|scout|selection`（既定 jobs）、`job=<set_id|job_id|direct>`（求人フィルタ）、`attr=<attribute_type>`（属性タブ）。詳細本体は `to` で取得し、期間・アカウントの切替は再取得しない（属性の内訳だけ別 API）。戻るとボードのフィルタが復元される（History API）。
+`from=YYYY-MM` / `to=YYYY-MM`（期間。既定は契約開始月（窓より前なら窓の先頭）〜当月）、`account=<直接|紹介|派遣>`（アカウント種別。空 = 全体。複数アカウント企業だけ）、`tab=jobs|scout|selection`（既定 jobs）、`job=<set_id|job_id|direct>`（求人フィルタ）、`attr=<attribute_type>`（属性タブ）、`grain=week|day`（期間の粒度。空 = 月別）、`dfrom` / `dto`（週別 / 日別の期間 `YYYY-MM-DD`。空 = 既定）、`live=1`（求人の表を掲載中のみに）。詳細本体は `to` で取得し、期間・アカウントの切替は再取得しない（属性の内訳だけ別 API）。戻るとボードのフィルタが復元される（History API）。
 
 ## 編集するときの入口
 CompanyPage.tsx（URL 状態・取得。詳細本体 + 属性 API + 求人 API、タブの出し分け。タブの中身は `key={tab}` で別インスタンスにし、求人タブの 閲覧 / 応募 の選択がスカウトタブの円グラフに残らないようにする）→ companyModel.ts（期間・アカウント・求人の確定 `resolvePeriod`、スコア・累積と推移の系列（求人選択時は求人の月次）、求人の期間集計 `countJobs`、選考状況 `selection`、属性の内訳 `buildBreakdown`）→ components/（CompanyHeader（期間・アカウント切替）/ CompanyTabs / SummaryPanel / ViewsAppsPanel / ScoutTrendPanel / AttributePiePanel / JobsTablePanel（求人の表・テキスト検索 `filterJobRows`・フィルタ）/ JobConditionsPanel（掲載した求人の条件の円グラフ。`jobConditionRows`。求人選択時はその求人の一覧）/ SelectionPanel / ScoutUnusedPanel。TargetVsActualPanel は未使用で保管）。
@@ -37,4 +45,4 @@ CompanyPage.tsx（URL 状態・取得。詳細本体 + 属性 API + 求人 API�
 応答の形は `src/shared/schema/company.ts`、Worker 側は `routes/companies.ts` → `services/companyService.ts` → `sql/companyDetail.ts`。
 
 ## テスト
-tests/app/company.test.tsx, tests/worker/companies.test.ts
+tests/app/company.test.tsx, tests/app/company.grain.test.tsx（週別 / 日別・更新日・掲載中のみ・契約体系・英語ページ）, tests/app/company.panels.i18n.test.tsx, tests/worker/companies.test.ts, tests/worker/series.test.ts

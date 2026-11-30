@@ -1,6 +1,11 @@
+import { getLang } from '../i18n/lang';
+
 /**
  * 指標レジストリ。画面のラベル・式・元の列・注記の唯一の定義場所（docs/指標定義.md とヘルプ画面はここから）。
  * polarity: higher = 高いほど良い / lower = 低いほど良い
+ *
+ * `METRICS` などの定数は日本語のまま（Worker・docs・テストが参照する）。画面では表示言語に従う関数
+ * `metricLabel` / `metricShort` / `metricFormula` / `metricGroupLabel` / `derivedLabel` / `derivedFormula` を使う。
  */
 export type MetricGroup = 'usage' | 'response' | 'selection' | 'touch';
 export type MetricUnit = 'count' | 'rate' | 'ratio' | 'days';
@@ -51,3 +56,43 @@ export const DERIVED_DEFINITIONS: { key: string; label: string; formula: string 
   { key: 'heat_scale', label: 'ヒートマップの 5 段階', formula: '比率 < 0.5 = −2、0.5〜0.8 = −1、0.8〜1.2 = 0、1.2〜1.5 = +1、≥ 1.5 = +2。「低いほど良い」指標は符号を反転' },
   { key: 'health', label: '企業ヘルス', formula: '各指標のスコアの重み付き平均（スカウト 2、返信・応募・採用 1、閲覧 0.5）を四捨五入。要注意 = −2〜−1、注意 = 0 で最低スコアが −1 以下、順調 = それ以外' },
 ];
+
+// ---- 表示言語に従う表示名（英語版）。日本語のときは上の定数の値がそのまま返る ----------------------------
+
+const METRIC_EN: Record<string, { label: string; short: string; formula: string }> = {
+  job_utilization: { label: 'Job quota utilization', short: 'Job quota', formula: 'Live job postings (deduplicated across Japanese / English by set_id) ÷ job posting quota' },
+  scout_utilization: { label: 'Scout quota utilization', short: 'Scouts', formula: 'Scouts sent this month ÷ scout quota (monthly quota). Pace = utilization ÷ business days elapsed (%)' },
+  reply_rate: { label: '"Interested" reply rate', short: 'Reply rate', formula: 'Scouts sent this month that received an "interested" reply ÷ scouts sent (whenever the reply came)' },
+  apps_per_active_job: { label: 'Applications / job', short: 'Apps/job', formula: 'Applications this month ÷ live job postings' },
+  views_per_active_job: { label: 'Views / job', short: 'Views/job', formula: 'Job views this month ÷ live job postings' },
+  in_selection: { label: 'In selection', short: 'In selection', formula: 'Of this month\'s applications and the scouts that got an "interested" reply this month, the number currently between scheduling an interview and the final interview' },
+  hires: { label: 'Hires', short: 'Hires', formula: '"11. Hired" deduplicated by member × company and attributed to the application month / "interested" reply month' },
+  login_days: { label: 'Login days (30 days)', short: 'Logins', formula: 'Days in the last 30 days with a login to the company admin tool (CT) (GA4 get_ID; for direct, agency and staffing companies, logins by internal members @daijob.com are excluded)' },
+};
+
+const GROUP_EN: Record<MetricGroup, string> = { usage: 'Usage', response: 'Response', selection: 'Selection', touch: 'Touchpoints' };
+
+const DERIVED_EN: Record<string, { label: string; formula: string }> = {
+  biz_rate: { label: 'Business days elapsed (%)', formula: 'Business days elapsed this month (through the last day of data; excluding weekends, public holidays and the year-end break Dec 29–Jan 3) ÷ business days in the month' },
+  pace: { label: 'Pace', formula: 'Scout quota utilization ÷ business days elapsed (%). Below 0.8 = behind, 0.8–1.0 = caution, 1.0–1.2 = on track, above 1.2 = ahead. Not judged while fewer than 3 business days have elapsed' },
+  expected: { label: 'Expected value (vs target)', formula: 'Monthly target × business days elapsed (%). Attainment = actual ÷ expected value' },
+  bench_ratio: { label: 'Vs industry', formula: 'Actual ÷ this month\'s median for the same industry and company type (contracted companies). With fewer than 5 companies, falls back to the whole industry → the whole company type → all companies, in that order' },
+  heat_scale: { label: 'Heatmap: 5 levels', formula: 'Ratio < 0.5 = −2, 0.5–0.8 = −1, 0.8–1.2 = 0, 1.2–1.5 = +1, ≥ 1.5 = +2. The sign is reversed for "lower is better" metrics' },
+  health: { label: 'Company health', formula: 'Weighted average of the metric scores (scouts 2; replies, applications and hires 1; views 0.5), rounded. At risk = −2 to −1; caution = 0 with a lowest score of −1 or below; on track = everything else' },
+};
+
+const DERIVED_BY_KEY: Record<string, { label: string; formula: string }> = Object.fromEntries(DERIVED_DEFINITIONS.map((d) => [d.key, d]));
+const isEn = () => getLang() === 'en';
+
+/** 指標の表示名（今の言語）。レジストリに無い key はそのまま返す */
+export const metricLabel = (key: string): string => (isEn() ? METRIC_EN[key]?.label : undefined) ?? METRIC_BY_KEY[key]?.label ?? key;
+/** 指標の短い表示名（今の言語） */
+export const metricShort = (key: string): string => (isEn() ? METRIC_EN[key]?.short : undefined) ?? METRIC_BY_KEY[key]?.short ?? key;
+/** 指標の式・説明（今の言語） */
+export const metricFormula = (key: string): string => (isEn() ? METRIC_EN[key]?.formula : undefined) ?? METRIC_BY_KEY[key]?.formula ?? '';
+/** 指標のグループ名（今の言語） */
+export const metricGroupLabel = (group: MetricGroup): string => (isEn() ? GROUP_EN[group] : GROUP_LABEL[group]) ?? group;
+/** 派生の定義の表示名（今の言語） */
+export const derivedLabel = (key: string): string => (isEn() ? DERIVED_EN[key]?.label : undefined) ?? DERIVED_BY_KEY[key]?.label ?? key;
+/** 派生の定義の式（今の言語） */
+export const derivedFormula = (key: string): string => (isEn() ? DERIVED_EN[key]?.formula : undefined) ?? DERIVED_BY_KEY[key]?.formula ?? '';

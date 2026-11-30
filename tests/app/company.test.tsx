@@ -184,13 +184,13 @@ describe('企業詳細', () => {
     const jobsApi = await loadJobs(f.client, c.id, fromSel.value, f.month, null, null);
     expect(jobsApi.rows.length).toBeGreaterThan(1);
     const table = await screen.findByRole('table', { name: '求人ごとの実績の表' });
-    expect(Array.from(table.querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['求人タイトル', '掲載期間', '閲覧件数', '応募件数', 'Hot Job 期間']);
+    expect(Array.from(table.querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['求人タイトル', '掲載期間', '更新日', '閲覧件数', '応募件数', 'Hot Job 期間']);
     const trs = Array.from(table.querySelectorAll('tbody tr'));
     expect(trs.length).toBe(jobsApi.rows.length);
     // Hot Job 期間: 開始日が分かる求人は「MM/DD ~ MM/DD」、開始日不明は「~MM/DD」だけ、無い求人と直接応募は –
     trs.forEach((tr, k) => {
       const r = jobsApi.rows[k];
-      const cell = tr.querySelectorAll('td')[4];
+      const cell = tr.querySelectorAll('td')[5];
       if (!r.hot) expect(cell.textContent).toBe('–');
       else if (r.hot.startUnknown) {
         expect(cell.textContent).toMatch(/^~\d{1,2}\/\d{1,2}$/);
@@ -201,7 +201,7 @@ describe('企業詳細', () => {
       }
     });
     expect(jobsApi.rows.some((r) => r.hot && !r.hot.startUnknown)).toBe(true);
-    const shownViews = trs.map((tr) => Number(tr.querySelectorAll('td')[2].textContent?.replace(/[^\d]/g, '') || 0));
+    const shownViews = trs.map((tr) => Number(tr.querySelectorAll('td')[3].textContent?.replace(/[^\d]/g, '') || 0));
     for (let k = 1; k < shownViews.length; k++) expect(shownViews[k - 1]).toBeGreaterThanOrEqual(shownViews[k]);
     expect(jobsApi.rows.reduce((a, r) => a + r.views, 0)).toBe(num(jobs, 'views'));
     expect(jobsApi.rows.reduce((a, r) => a + r.apps, 0)).toBe(num(jobs, 'apps'));

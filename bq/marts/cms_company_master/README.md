@@ -18,8 +18,13 @@ status: active
 | company_id | INT64 | companies.id |
 | company_name / internal_name | STRING | 主プロファイルの企業名（無ければ internal_name）/ companies.internal_name |
 | profile_ids / profile_count | ARRAY<INT64> / INT64 | 企業のプロファイル（RA/RDS 除く） |
-| company_type | STRING | DA / RPO / NW / 直接 / 紹介 / 派遣 / 不明。DA = 企業名に DaijobAgent またはプロファイル名で判定、NW = Network 契約（直接（プロファイル無しを含む）で DaijobAgent を含まず、求人枠 0 かつ当日の掲載 0、スカウト枠 0 かつ当月送信 0。2026-10-23〜。Worker のボード照会は NW を除く）、他は dmt_company_daily と同じ判定 |
-| dj_contract_type | STRING | company_profiles.contract_type（登録なし は NULL） |
+| company_type | STRING | DA / RPO / NW / 直接 / 紹介 / 派遣 / 不明。**2026-11-30〜 企業種別マスター基準**（`company_effect_summary_daily_contract` = 働くDB の契約から判定。Daijob Agent → DA、RPO → RPO、直接採用 → 直接、人材紹介 → 紹介、人材派遣 → 派遣）。企業ごとに `contract_source` の順（下）で今日の値を決める。企業名に DaijobAGENT → DA。NW = Network 契約（種別が 直接 または決まらない企業で、求人枠 0・掲載 0・スカウト枠 0・当月送信 0。Worker がボードから除く）。マスター・働くDB の契約のどちらにも無い企業だけ旧ロジック（プロファイルの `rpo_contract` / `company_type`） |
+| company_type_profiles | STRING | 旧ロジックの企業種別（プロファイルの `company_type` / `rpo_contract` / 企業名）。マスターとの差の確認用で、画面には出さない（2026-11-30〜） |
+| dj_contract_type | STRING | company_profiles.contract_type（登録なし は NULL）。参考値。契約体系の判定には使わない（2026-11-30〜） |
+| contract_type_unified | STRING | **契約種別（企業種別マスター基準。2026-11-30〜）**: 広告掲載型 / 採用成功報酬型 / 社内 / 不明。マスター・働くDB の契約に無い企業は `dj_contract_type`、それも無ければ 不明 |
+| contract_plan_unified | STRING | **契約プラン（同上）**: 広告掲載型 / 成果報酬（導入金あり）= 働くDB の有料の申込 / 成果報酬（導入金なし）= 0 円の申込 / 社内 / 不明。画面の「契約体系」はこの値 |
+| htdb_service | STRING | 働くDB のサービス（Daijob / WorkingAbroad / Daijob Agent / RPO / CF / その他）。無ければ NULL |
+| contract_source / contract_source_date / contract_application_code | STRING / DATE / STRING | 企業種別・契約体系の出所と、マスターを使ったときの集計日、当てた働くDB の申込コード。`master` = 今の契約期間（`active_from` 以降）に入る最新の集計日の行 → `htdb_contract` = 働くDB の契約 `htdb_company_contracts`（Network・CF 以外）で今日が期間内（同じ company_id → 同じ企業グループ）→ `master_past` = 今の契約期間より前の最新の集計日 → `da_name` = 企業名が DaijobAGENT → `company_profiles` = 旧ロジック → `none`。同じ日に企業タイプの違うプロファイルが並ぶ企業は Daijob Agent → RPO → 掲載求人の多いプロファイル の順で代表を選ぶ。マスターは毎日 10:00 JST に作り直されるので、07:45 のこのマートは前日 10:00 時点の値を読む |
 | active_from / active_to | DATE | 契約期間（Daijob。契約中判定の正） |
 | contract_from / contract_to | DATE | companies の別列（参考） |
 | is_contracted_now | BOOL | active_from ≤ 今日 ≤ COALESCE(active_to, 9999-12-31) |
@@ -45,6 +50,8 @@ status: active
 | run_date / refreshed_at | DATE / TIMESTAMP | 生成日 |
 
 ## 元テーブル（依存するデータ）
+
+企業種別・契約体系: `company_effect_summary_daily_contract`（企業種別マスター）、`htdb_company_contracts`、`company_identity_map`（claude_analysis `02_データエンジニアリング/htdb_company_contracts/`）。
 
 companies, company_profiles_full（全プロファイル・日次全件洗い替え。2026-10-29 に company_profiles から変更）, company_profiles_all, active_jobs, active_companies, scout_unused_companies_monthly, sf_contracts, sf_accounts, sf_opportunities, sf_users, cms_dim_industry_alias
 

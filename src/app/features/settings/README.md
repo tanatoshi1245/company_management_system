@@ -22,7 +22,8 @@ status: active
 | ヘルプ: 指標の定義一覧 | — | `src/shared/metrics/definitions.ts`（METRICS / DERIVED_DEFINITIONS） |
 
 ## 編集するときの入口
-SettingsPage.tsx / HelpPage.tsx → components/（PlanDefaultsEditor, OwnerOverrideList, CacheBumpButton, DefinitionsList）。Worker 側は `routes/settings.ts` / `routes/admin.ts`。
+SettingsPage.tsx / HelpPage.tsx → components/（PlanDefaultsEditor, OwnerOverrideList, CacheBumpButton, DefinitionsList）。
+画面の文言（日本語 / 英語）は `locale.ts`（`t()`。ja と en を同じキーで。決まりは `src/app/i18n/README.md`）。指標の名前・式は `src/shared/metrics/definitions.ts` の `metricLabel` / `metricFormula` / `metricGroupLabel` / `derivedLabel` / `derivedFormula`、注記は `src/shared/caveats.ts` の `caveatText(id, text)`（API は日本語の文を返し、画面が id で英語にする）。指標・注記を足したら英語版（同じファイルの `METRIC_EN` / `DERIVED_EN` / `CAVEAT_EN`）も足す（tests/app/pages.i18n.test.tsx が漏れを検出する）。Worker 側は `routes/settings.ts` / `routes/admin.ts`。
 
 ## テスト
-tests/app/settings.test.tsx, tests/worker/settings.test.ts
+tests/app/settings.test.tsx, tests/app/pages.i18n.test.tsx（英語表示）, tests/worker/settings.test.ts

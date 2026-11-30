@@ -4,11 +4,12 @@ import type { AppEnv } from '../types';
 import { intVar } from '../env';
 import { makeClient } from '../services/clients';
 import { getRefreshMeta } from '../services/refreshMeta';
-import { ACCOUNT_TYPES, getAttributes, getCompanyCore, getJobs, mergeCompanyDetail } from '../services/companyService';
+import { ACCOUNT_TYPES, getAttributes, getCompanyCore, getJobs, getSeries, mergeCompanyDetail } from '../services/companyService';
 import { parseParam, parseQuery } from '../lib/validate';
 import { AppError } from '../lib/errors';
-import { CompanyIdSchema, MonthSchema } from '../../shared/schema/common';
-import { addMonths, lastNMonths, monthOf } from '../../shared/calendar/periods';
+import { CompanyIdSchema, MonthSchema, YmdSchema } from '../../shared/schema/common';
+import { addMonths, isYmd, lastNMonths, monthOf, todayJst } from '../../shared/calendar/periods';
+import { MAX_DAY_RANGE, rangeDays } from '../../shared/calendar/buckets';
 import { asD1 } from '../d1/db';
 import { TargetsRepo } from '../d1/targetsRepo';
 import { SettingsRepo } from '../d1/settingsRepo';
@@ -47,10 +48,20 @@ companyRoutes.get('/companies/:id', async (c) => {
   return c.json(body, 200, { 'x-cache': res.hit ? 'HIT' : 'MISS', 'cache-control': 'private, no-store' });
 });
 
-const AttrQuerySchema = z.object({ from: MonthSchema, to: MonthSchema, account: z.enum(ACCOUNT_TYPES).optional(), job: JobKeySchema.optional(), refresh: z.enum(['0', '1']).optional() });
+/** 期間は 月（YYYY-MM。月別）か 日付（YYYY-MM-DD。週別 / 日別）。from と to は同じ形で渡す */
+const PeriodSchema = MonthSchema.or(YmdSchema);
+const AttrQuerySchema = z.object({ from: PeriodSchema, to: PeriodSchema, account: z.enum(ACCOUNT_TYPES).optional(), job: JobKeySchema.optional(), refresh: z.enum(['0', '1']).optional() });
+const SeriesQuerySchema = z.object({ from: YmdSchema, to: YmdSchema, grain: z.enum(['day', 'week']), account: z.enum(ACCOUNT_TYPES).optional(), job: JobKeySchema.optional(), refresh: z.enum(['0', '1']).optional() });
 
-/** 期間の検証（窓内・from <= to）。属性・求人の API で共用 */
-function assertPeriod(months: string[], from: string, to: string): void {
+/** 期間の検証（窓内・from <= to）。属性・求人・推移の API で共用。月どうし、または日付どうし（窓の最初の月の 1 日〜今日） */
+function assertPeriod(months: string[], from: string, to: string, now: Date = new Date()): void {
+  const dated = (v: string): boolean => isYmd(v);
+  if (dated(from) !== dated(to)) throw new AppError('badRequest', 400, '期間の開始と終了は同じ形（月どうし / 日付どうし）で指定してください', [{ path: 'from', message: `${from} / ${to}` }]);
+  if (dated(from)) {
+    if (from < `${months[0]}-01` || to > todayJst(now)) throw new AppError('badRequest', 400, '表示できるのは直近 13 か月と当月です', [{ path: 'from', message: `${from}〜${to} はマートの範囲外` }]);
+    if (from > to) throw new AppError('badRequest', 400, '開始日は終了日以前にしてください', [{ path: 'from', message: `${from} > ${to}` }]);
+    return;
+  }
   if (!months.includes(from) || !months.includes(to)) throw new AppError('badRequest', 400, '表示できるのは直近 13 か月と当月です', [{ path: 'from', message: `${from}〜${to} はマートの範囲外` }]);
   if (from > to) throw new AppError('badRequest', 400, '開始月は終了月以前にしてください', [{ path: 'from', message: `${from} > ${to}` }]);
 }
@@ -62,7 +73,7 @@ companyRoutes.get('/companies/:id/attributes', async (c) => {
   const now = new Date();
   const client = makeClient(c.env);
   const refresh = await getRefreshMeta(client, now, c.executionCtx, q.refresh === '1');
-  assertPeriod(lastNMonths(monthOf(refresh.dataVersion), MONTHS_IN_MART), q.from, q.to);
+  assertPeriod(lastNMonths(monthOf(refresh.dataVersion), MONTHS_IN_MART), q.from, q.to, now);
   const db = c.env.CMS_DB ? asD1(c.env.CMS_DB) : null;
   const epoch = db ? await new AppMetaRepo(db).cacheEpoch().catch(() => '1') : '1';
   const res = await getAttributes(client, id, q.from, q.to, q.account ?? null, refresh, epoch, { now, refresh: q.refresh === '1', capSec: intVar(c.env.CACHE_TTL_SEC, 0), ctx: c.executionCtx, job: q.job ?? null });
@@ -76,9 +87,27 @@ companyRoutes.get('/companies/:id/jobs', async (c) => {
   const now = new Date();
   const client = makeClient(c.env);
   const refresh = await getRefreshMeta(client, now, c.executionCtx, q.refresh === '1');
-  assertPeriod(lastNMonths(monthOf(refresh.dataVersion), MONTHS_IN_MART), q.from, q.to);
+  assertPeriod(lastNMonths(monthOf(refresh.dataVersion), MONTHS_IN_MART), q.from, q.to, now);
   const db = c.env.CMS_DB ? asD1(c.env.CMS_DB) : null;
   const epoch = db ? await new AppMetaRepo(db).cacheEpoch().catch(() => '1') : '1';
   const res = await getJobs(client, id, q.from, q.to, q.account ?? null, q.job ?? null, refresh, epoch, { now, refresh: q.refresh === '1', capSec: intVar(c.env.CACHE_TTL_SEC, 0), ctx: c.executionCtx });
+  return c.json(res.body, 200, { 'x-cache': res.hit ? 'HIT' : 'MISS', 'cache-control': 'private, no-store' });
+});
+
+/**
+ * 週別 / 日別の実績（期間 from〜to は日付。grain = week（月曜始まり）/ day（最大 93 日））。企業ページの期間の粒度を 週別 / 日別 にしたときのカードと推移用。
+ * job を付けると 閲覧 / 応募 / 採用（応募経由）/ 選考ステータスがその求人の分になる。表 cms_company_daily / cms_company_job_daily
+ */
+companyRoutes.get('/companies/:id/series', async (c) => {
+  const id = parseParam(c.req.param('id'), CompanyIdSchema);
+  const q = parseQuery(c, SeriesQuerySchema);
+  const now = new Date();
+  const client = makeClient(c.env);
+  const refresh = await getRefreshMeta(client, now, c.executionCtx, q.refresh === '1');
+  assertPeriod(lastNMonths(monthOf(refresh.dataVersion), MONTHS_IN_MART), q.from, q.to, now);
+  if (q.grain === 'day' && rangeDays(q.from, q.to) > MAX_DAY_RANGE) throw new AppError('badRequest', 400, `日別で一度に見られるのは ${MAX_DAY_RANGE} 日までです`, [{ path: 'from', message: `${q.from}〜${q.to}` }]);
+  const db = c.env.CMS_DB ? asD1(c.env.CMS_DB) : null;
+  const epoch = db ? await new AppMetaRepo(db).cacheEpoch().catch(() => '1') : '1';
+  const res = await getSeries(client, id, q.from, q.to, q.grain, q.account ?? null, q.job ?? null, refresh, epoch, { now, refresh: q.refresh === '1', capSec: intVar(c.env.CACHE_TTL_SEC, 0), ctx: c.executionCtx });
   return c.json(res.body, 200, { 'x-cache': res.hit ? 'HIT' : 'MISS', 'cache-control': 'private, no-store' });
 });

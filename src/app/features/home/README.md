@@ -32,5 +32,11 @@ status: active
 ## 編集するときの入口
 HomePage.tsx → homeModel.ts（計算）→ components/（描画）。指標の式は `src/shared/metrics/`、ラベルは `src/shared/labels.ts`。
 
+画面の文言（日本語 / 英語）は `locale.ts`（`t()`）。列・KPI の見出し、契約終了 / あり・なし の表示名は `src/shared/metrics/board.ts` の関数（`boardColumnLabel` / `boardGroupLabel` / `kpiLabel` / `endingLabel` / `yesNoLabel`）、ペースは `src/shared/metrics/pace.ts` の `paceLabel`。決まりは [`src/app/i18n/README.md`](../../i18n/README.md)。英語では種別のバッジが長いので、固定列の幅を `src/app/styles/board.css` の `:root[lang='en']` で広げている。
+
+**スクロール（2026-11-30〜）**: 表だけが縦にスクロールする枠（`.board-wrap` の `overflow: auto; max-height`）は廃止し、ページ全体のスクロールで見る（ユーザー指示）。表の見出しは、画面の上に固定した絞り込み行のすぐ下に固定する（`BoardFilterBar` が `useStickyHeight('--board-sticky-top')` で自分の高さを CSS 変数に書き出し、`table.board thead th` の `top` に使う）。画面が狭くて表が横にはみ出すときはページ全体を横にスクロールする（`.board-wrap` は表と同じ幅に広げる）。戻る / 進むのスクロール位置の復元（`window.scrollY`）もそのまま効く
+
+**契約体系フィルタ（2026-11-30〜）**: `BoardFilterBar` の「契約体系」（複数選択。広告掲載 / 成功報酬（導入金あり）/ 成功報酬（導入金なし）。導入金不明・社内・不明は 0 件なら出さない）。値は `BoardCompany.contractPlan`（`cms_company_master.contract_plan_unified` = 企業種別マスター = 働くDB の契約が元）。URL は `plan=ad,success_fee`。件数は他のフィルタに連動（`homeModel.plans`）。
+
 ## テスト
-tests/app/home.test.tsx, tests/shared/board.test.ts
+tests/app/home.test.tsx, tests/app/home.i18n.test.tsx（英語表示）, tests/shared/board.test.ts

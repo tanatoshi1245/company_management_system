@@ -1,5 +1,6 @@
 // 複製元: sales_dashboard_IS-FS_ver2 の src/shared/periods.ts。変更点: 期間プリセット・取得窓・チャンク分割を削除し、月（YYYY-MM）の関数を追加。
 /** 日付ユーティリティ（すべて JST・YYYY-MM-DD / YYYY-MM の文字列で扱う） */
+import { getLang } from '../i18n/lang';
 
 export function todayJst(now: Date = new Date()): string {
   return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -106,15 +107,18 @@ export function eachMonthStart(start: string, end: string): string[] {
   return out;
 }
 
-/** "2026-10" → "2026年10月" */
+const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-10" → "2026年10月"（英語表示では "Oct 2026"。名前は Ja のままだが表示言語に従う） */
 export function fmtMonthJa(ym: string): string {
   const [y, m] = ym.split('-');
-  return `${y}年${Number(m)}月`;
+  return getLang() === 'en' ? `${MONTH_EN[Number(m) - 1]} ${y}` : `${y}年${Number(m)}月`;
 }
 
-/** "2026-10" → "10月"（1 月だけ年を付ける） */
+/** "2026-10" → "10月"（1 月だけ年を付ける）。英語表示では "Oct" / "Jan 2026" */
 export function fmtMonthShort(ym: string): string {
   const [y, m] = ym.split('-');
+  if (getLang() === 'en') return Number(m) === 1 ? `${MONTH_EN[0]} ${y}` : MONTH_EN[Number(m) - 1];
   return Number(m) === 1 ? `${y}年1月` : `${Number(m)}月`;
 }
 

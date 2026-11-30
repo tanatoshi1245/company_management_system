@@ -19,3 +19,9 @@ status: active
 
 ## テスト
 tests/shared/*.test.ts
+
+## 2026-11-30 の追加
+- `i18n/`: 表示言語（`lang.ts` = 言語の状態と URL ⇄ 言語、`values.ts` = マートの値の英語の表示名 `trv()`、`labels.ts` = ラベルの対応表の英語版）。Worker は言語を持たない（API の値は日本語のまま）。書き方は `src/app/i18n/README.md`
+- `marts.ts`: テスト環境用のマート（`cms_stg_*`）の許可リスト `STAGED_MARTS`、SQL の書き換え `toStagingSql`、本番のスクリプト → テスト用 `toStagingScript`（`docs/リリースフロー.md`）
+- `calendar/buckets.ts`: 企業ページの期間の粒度（月別 / 週別 / 日別）と、期間を週 / 日に区切るバケツ
+- `labels.ts`: 契約プラン（`CONTRACT_PLANS` / `contractPlanKey`）、契約体系の出所、スカウト未利用の理由の短い表示名

@@ -6,6 +6,7 @@ export function companyMasterQuery(): BuiltQuery {
     label: 'company_master',
     sql: `
 SELECT CAST(company_id AS STRING) AS company_id, company_name, internal_name, company_type, dj_contract_type,
+       contract_type_unified, contract_plan_unified, htdb_service, contract_source, CAST(contract_source_date AS STRING) AS contract_source_date,
        CAST(active_from AS STRING) AS active_from, CAST(active_to AS STRING) AS active_to,
        is_contracted_now, contract_state, days_to_contract_end, days_since_contract_start, contract_days_total,
        scout_limit, job_posting_limit, scout_limit_period_default,

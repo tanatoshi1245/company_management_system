@@ -11,8 +11,15 @@ export const BoardCompanySchema = z.object({
   state: z.string(),
   plan: z.string().nullable(),
   planSrc: z.string(),
-  /** 契約体系: ad = 広告掲載 / success = 成功報酬 / unknown（プロファイルの contract_type を正、無ければ SF プラン名） */
-  contractKind: z.enum(['ad', 'success', 'unknown']),
+  /** 契約体系: ad = 広告掲載 / success = 成功報酬 / internal = 社内 / unknown。企業種別マスター（働くDB の契約）の contract_type_unified が元（2026-11-30〜） */
+  contractKind: z.enum(['ad', 'success', 'internal', 'unknown']),
+  /** 契約プラン: ad / success_fee（導入金あり）/ success_nofee（導入金なし）/ success（導入金不明）/ internal / unknown。マスターの contract_plan_unified が元 */
+  contractPlan: z.enum(['ad', 'success_fee', 'success_nofee', 'success', 'internal', 'unknown']).default('unknown'),
+  /** 契約体系・企業種別の出所（master / htdb_contract / master_past / da_name / company_profiles / none）と、マスターを使ったときの集計日 */
+  contractSrc: z.string().default('none'),
+  contractSrcDate: z.string().nullable().default(null),
+  /** 働くDB のサービス（Daijob / WorkingAbroad / Daijob Agent / RPO / CF / その他）。無ければ null */
+  service: z.string().nullable().default(null),
   /** アカウント種別（プロファイルの 直接 / 紹介 / 派遣。複数アカウントを運用する企業は 2 つ以上） */
   accountTypes: z.array(z.string()).default([]),
   owner: z.object({ email: z.string().nullable(), name: z.string().nullable(), src: z.string() }),

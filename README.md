@@ -6,6 +6,7 @@ related:
   - "[[docs/数値の出所]]"
   - "[[docs/画面設計]]"
   - "[[docs/デプロイ手順]]"
+  - "[[docs/リリースフロー]]"
   - "[[docs/ドメイン認証]]"
   - "[[docs/セキュリティチェックリスト]]"
 status: active
@@ -18,6 +19,8 @@ CS（カスタマーサクセス）向けの社内 Web アプリ。契約中企�
 - Cloudflare Workers（Hono）+ React 19 / Vite 7 / TypeScript、BigQuery REST（日次マート `bq-hgt.dwh.cms_*` だけを読む）、Cloudflare D1（目標・企業設定・監査ログ）
 - Worker 内蔵の Google ログインによるドメイン認証（`@daijob.com` / `@athuman.com`）。未設定なら fail-closed（503）
 - BQ 接続・テーブル定義・ビジネス定義・セキュリティ要件は分析リポジトリ [`tanatoshi1245/claude_analysis`](https://github.com/tanatoshi1245/claude_analysis) の `CLAUDE.md` / `04_アプリケーション/セキュリティ要件.md` を正とする。マートの登録記録は `02_データエンジニアリング/cms_marts/README.md`
+
+> **修正・機能追加は、テスト環境に実装 → ユーザーが確認して OK → 本番に実装 の順で進める**（2026-11-30〜。[リリースフロー](./docs/リリースフロー.md)）。全ページに英語版がある（`/en/...`。[i18n](./src/app/i18n/README.md)）。
 
 | 状態（2026-10-23） | 内容 |
 |---|---|
@@ -37,14 +40,20 @@ CS（カスタマーサクセス）向けの社内 Web アプリ。契約中企�
 | 8 | **（2026-10-30 追加）求人ごとの実績**: 新しいマート表 `dwh.cms_company_job_monthly` に Worker 用 SA の読み取り権限を付与する（`bq add-iam-policy-binding --member=serviceAccount:<Worker 用 SA のメール> --role=roles/bigquery.dataViewer bq-hgt:dwh.cms_company_job_monthly`）。付与前は企業ページの「求人ごとの実績」の表だけ「権限待ち」の注記になり、他は動く | Cloud Shell | [Google Cloud 認証情報の発行手順](./docs/Google_Cloud認証情報の発行手順.md) §1 |
 | 7 | **（2026-10-23 追加）スカウト未利用の登録ページ**: D1 に `0003_scout_unused.sql` を適用（`npx wrangler d1 migrations apply CMS_DB --remote`）し、Worker 用 SA に BigQuery の書き込み先 `dwh.scout_unused_companies_monthly`（シート取込と同じ表。アプリは `match_method = 'app'` の行だけ書く）に `roles/bigquery.dataEditor` を付与（`bq add-iam-policy-binding --member=serviceAccount:<Worker 用 SA のメール> --role=roles/bigquery.dataEditor bq-hgt:dwh.scout_unused_companies_monthly`）。付与前でも登録は D1 に保存され画面に反映するが、BigQuery には「未反映」になる（登録ページの「BQ に再同期」で後から反映できる） | Cloudflare D1 / Cloud Shell | [デプロイ手順](./docs/デプロイ手順.md) 3・8 |
 
+### テスト環境と、2026-11-30 の変更を本番に出す手順（詳細は [リリースフロー](./docs/リリースフロー.md)）
+
+- テスト環境 = Worker `company-management-system-staging`（ブランチ `staging`。Deploy command は `npm run deploy:staging`）。テスト用マート `bq-hgt.dwh.cms_stg_*` を読み、BigQuery には書き込まない。Worker 用の SA はプロジェクト単位の閲覧権限を持つので、`cms_stg_*` や新しい表への権限付与は不要（2026-11-30 確認）
+- **2026-11-30 の変更を本番に出すとき**（テスト環境で OK のあと）: 本番のスケジュールドクエリを差し替えて手動実行 → `main` にマージ、の順（逆にすると本番の画面がエラーになる）
+
 ## 画面
 
 | ルート | 画面 | 主な内容 |
 |---|---|---|
-| `/` | 契約企業ボード | KPI タイル（契約企業数・求人枠消化率・ペース遅れ・ログインなし・契約終了間近）→ 注目レーン → `担当=自分` などの絞り込み → **マトリクス・ヒートマップ**（利用状況 / 反応 / 選考 / 接点 × 企業）。右上で **業界比 | 目標比** を切替（再取得なし） |
-| `/companies/:id` | 企業詳細 | **期間（開始月〜終了月）とアカウント種別（全体 / 直接 / 紹介 / 派遣。複数アカウント企業のみ）の切替**、契約期間・残日数・最終ログインのカード、その下に **3 タブ**（2026-10-30〜）: **求人の実績**（掲載求人数 / 閲覧件数 / 応募件数 / 採用（応募経由）、閲覧と応募の推移（1 軸）、誰が求人を見ているか（閲覧 / 応募）、**求人ごとの実績の表と求人フィルタ**（求人を選ぶとカード・推移・円グラフ・選考状況がその求人の分に）、その右に **掲載した求人の条件**（日本語レベル / 英語レベル / 勤務地 / 職種 / 年収幅 の円グラフ。試作））/ **スカウトの実績**（送信 / 興味あり返信 / 選考中 / 採用、送信と興味あり返信の推移、誰にスカウトを送っているか（送信 / 興味あり）、スカウト未利用状況）/ **選考状況**（面接調整中 → 採用 の 6 枚。期間中に応募 / 興味あり返信した人の今のステータス別人数） |
-| `/scout-unused` | スカウト未利用の理由 | 前月（固定）に「1 日でも求人を掲載・スカウト送信 0 件・今日時点で契約中・DA / RPO / NW 以外」の企業（枠数では絞らない）を 種別 / CS 担当 / 企業名 / 理由 / 補足 / 登録 の列で並べ（広告掲載の企業は企業名を黄色で強調。担当 = 自分 / CS 担当 / 登録状況 / 企業種別 / 契約種別 / 検索で絞り込み。選択肢は互いに連動）、理由（プルダウン 8 件）と補足（500 文字）を登録。D1 に保存 → BigQuery `scout_unused_companies_monthly` に `match_method = 'app'` の行として MERGE → 翌朝のマートで企業ページに統合（即時には D1 を重ねて表示） |
+| `/` | 契約企業ボード | KPI タイル（契約企業数・求人枠消化率・ペース遅れ・ログインなし・契約終了間近）→ 注目レーン → `担当=自分`・CS 担当・企業種別・**契約体系**（広告掲載 / 成功報酬（導入金あり）/ 成功報酬（導入金なし）。企業種別マスター = 働くDB の契約が元。2026-11-30〜）などの絞り込み → **マトリクス・ヒートマップ**（利用状況 / 反応 / 選考 / 接点 × 企業）。右上で **業界比 | 目標比** を切替（再取得なし） |
+| `/companies/:id` | 企業詳細 | **期間の粒度（月別 / 週別 / 日別。2026-11-30〜。週別は月曜始まり・既定 12 週、日別は既定 30 日・最大 93 日）**、**期間（開始月〜終了月）とアカウント種別（全体 / 直接 / 紹介 / 派遣。複数アカウント企業のみ）の切替**、契約期間・残日数・最終ログインのカード、その下に **3 タブ**（2026-10-30〜）: **求人の実績**（掲載求人数 / 閲覧件数 / 応募件数 / 採用（応募経由）、閲覧と応募の推移（1 軸）、誰が求人を見ているか（閲覧 / 応募）、**求人ごとの実績の表（更新日の列・「掲載中のみ」の絞り込みつき。2026-11-30〜）と求人フィルタ**（求人を選ぶとカード・推移・円グラフ・選考状況がその求人の分に）、その右に **掲載した求人の条件**（日本語レベル / 英語レベル / 勤務地 / 職種 / 年収幅 の円グラフ。試作））/ **スカウトの実績**（送信 / 興味あり返信 / 選考中 / 採用、送信と興味あり返信の推移、誰にスカウトを送っているか（送信 / 興味あり）、スカウト未利用状況）/ **選考状況**（面接調整中 → 採用 の 6 枚。期間中に応募 / 興味あり返信した人の今のステータス別人数） |
+| `/scout-unused` | スカウト未利用の理由 | **2 タブ（2026-11-30〜）: 理由の登録 / ダッシュボード**（`?tab=dashboard`。登録された理由の月別推移 = 折れ線（上位 5 + その他）、理由ごとの構成比 = 円、登録数 = 棒（月別 ⇄ CS 担当別）。期間・CS 担当・契約体系で絞り込み。2024-05 以降）。理由の登録タブ: 前月（固定）に「1 日でも求人を掲載・スカウト送信 0 件・今日時点で契約中・DA / RPO / NW 以外」の企業（枠数では絞らない）を 種別 / CS 担当 / 企業名 / 理由 / 補足 / 登録 の列で並べ（広告掲載の企業は企業名を黄色で強調。担当 = 自分 / CS 担当 / 登録状況 / 企業種別 / 契約体系 / 検索で絞り込み。選択肢は互いに連動）、理由（プルダウン 8 件）と補足（500 文字）を登録。D1 に保存 → BigQuery `scout_unused_companies_monthly` に `match_method = 'app'` の行として MERGE → 翌朝のマートで企業ページに統合（即時には D1 を重ねて表示） |
 | `/targets`, `/targets/:id` | 契約時の目標（メニューには出さない。URL 直打ちで開ける） | 一覧（達成率バー・未設定のみ・プラン既定値で一括登録）、企業別 12 か月グリッド（前月からコピー・既定値の適用・差分だけ保存・変更履歴）、企業の設定（担当上書き・枠の期間 / 上書き・メモ） |
+| `/en/...` | 英語ページ（2026-11-30〜） | 上の全ページの英語版。同じルートの先頭に `/en`。左レールの「日本語 / English」で今のページ・絞り込みのまま切り替える。企業名・求人タイトルなどの自由な値は訳さない |
 | `/settings`, `/help` | 設定・ヘルプ（メニューには出さない。URL 直打ちで開ける） | データの鮮度、Worker 設定の有無、プラン別の既定目標、担当上書き一覧、キャッシュ破棄、指標の定義一覧 |
 
 画面の詳細は [画面設計](./docs/画面設計.md)、数字の式は [指標定義](./docs/指標定義.md)、画面要素 → API → マート列の対応は [データ紐付け](./docs/データ紐付け.md)、**元テーブルの列とマートの中のロジック（結合・絞り込み・重複排除・期間）は [数値の出所](./docs/数値の出所.md)**。いつ何を変えたかは PR 単位の [変更履歴](./docs/変更履歴.md)。
@@ -59,8 +68,9 @@ CS（カスタマーサクセス）向けの社内 Web アプリ。契約中企�
     ├─ BigQuery REST（@param のみ、maximumBytesBilled 200 MB（属性マートの照会だけ 2 GB。推定はクラスタリング前の表全体のため）、宛先はホスト許可リスト）→ 日次マート cms_* だけ
     ├─ Cache API（キー = マートの版 + cache_epoch + DATA_VERSION。TTL = 次回 08:30 JST まで）
     └─ D1 CMS_DB（company_targets / company_settings / audit_log / app_meta / plan_target_defaults。キャッシュしない）
-[BigQuery bq-hgt.dwh] cms_* 13 表 ← スケジュールドスクリプト bq/marts/scheduled_query.sql（毎日 22:45 UTC = 07:45 JST、約 1 GB/日）
-                       ← companies / company_profiles / active_companies / scouts / scout_histories / member_applications / member_details /
+[BigQuery bq-hgt.dwh] cms_* 17 表（テスト環境は同じ SQL から作る cms_stg_*）← スケジュールドスクリプト bq/marts/scheduled_query.sql（毎日 22:45 UTC = 07:45 JST、約 1 GB/日）
+                       ← company_effect_summary_daily_contract（企業種別マスター = 働くDB の契約）/ htdb_company_contracts / company_identity_map /
+                          companies / company_profiles / active_companies / scouts / scout_histories / member_applications / member_details /
                           member_profile_latest / member_job_detail_views / job_publish_history / jobs_all / active_jobs_hotjob_history / sf_* / GA4（企業ログイン）
 ```
 
@@ -72,13 +82,13 @@ CS（カスタマーサクセス）向けの社内 Web アプリ。契約中企�
 ## ディレクトリ
 
 ```
-docs/                 指標定義 / データ紐付け / 画面設計 / デプロイ手順 / Google_Cloud認証情報の発行手順 / ドメイン認証 / セキュリティチェックリスト
+docs/                 リリースフロー（テスト環境 → OK → 本番）/ 指標定義 / データ紐付け / 画面設計 / デプロイ手順 / Google_Cloud認証情報の発行手順 / ドメイン認証 / セキュリティチェックリスト
 bq/marts/             日次マート cms_* の SQL（init.sql / scheduled_query.sql / steps）と各マートの README
 d1/migrations/        D1 スキーマ（0001_init / 0002_plan_defaults）、seed.local.sql
-scripts/              bq-dryrun.ts（各クエリのスキャン量）/ bq-smoke.ts（疎通）/ update-holidays.ts / put-secret.sh
-src/shared/           Worker とブラウザで共用: calendar（営業日）, schema（zod）, metrics（式）, labels, caveats
+scripts/              make-staging-sql.ts（テスト用マートの SQL）/ bq-dryrun.ts（各クエリのスキャン量）/ bq-smoke.ts（疎通）/ update-holidays.ts / put-secret.sh
+src/shared/           Worker とブラウザで共用: calendar（営業日・期間のバケツ）, schema（zod）, metrics（式）, labels, caveats, i18n（表示言語・値の英訳）, marts.ts（テスト用マートの許可リスト）
 src/worker/           Hono: index.ts, auth/, bq/（REST・モック・fixtures）, sql/（@param のみ）, d1/（Repo）, services/, routes/, lib/
-src/app/              React: router.tsx, App.tsx, features/{home,company,targets,settings}/, components/{ui,charts}/, lib/, styles/
+src/app/              React: router.tsx（`/en` = 英語）, App.tsx, features/{home,company,scoutUnused,targets,settings}/（各 `locale.ts` に日本語 / 英語の文言）, components/{ui,charts}/, i18n/, lib/, styles/
 tests/                vitest（worker / shared / app / repo）。helpers/fakeD1.ts は node:sqlite、fakeCache.ts は Cache API の代替
 .github/workflows/    deploy.yml（手動実行のみ。本番は Cloudflare の Git 連携）
 ```
@@ -94,13 +104,15 @@ tests/                vitest（worker / shared / app / repo）。helpers/fakeD1.
 | GET /api/meta | session | マートの版・データ最終日・営業日・注記 |
 | GET /api/board?month= | session | 企業 × 当月の実績・契約・担当・ベンチマーク（マート部分はキャッシュ、D1 はリクエストごと） |
 | GET /api/companies/:id?month= | session | 1 社の詳細（14 か月・アカウント種別ごとの 14 か月・窓に掛かる求人の一覧・日次累積・コホート・ベンチマーク系列・設定・目標） |
-| GET /api/companies/:id/attributes?from=&to=&account=&job= | session | 会員属性の内訳（期間 from〜to の月、アカウント種別・求人で BQ 側に集約。kind = scout / view / application。job 指定時は閲覧 / 応募だけ） |
+| GET /api/companies/:id/series?from=&to=&grain=day\|week&account=&job= | session | 週別 / 日別の実績（期間は日付。連続のバケツ・0 埋め。週は月曜始まり、日別は最大 93 日）。表 `cms_company_daily` / `cms_company_job_daily`（2026-11-30〜） |
+| GET /api/companies/:id/attributes?from=&to=&account=&job= | session | 会員属性の内訳（期間 from〜to の月 または 日付（週別 / 日別。2026-11-30〜）、アカウント種別・求人で BQ 側に集約。kind = scout / view / application。job 指定時は閲覧 / 応募だけ） |
 | GET /api/companies/:id/jobs?from=&to=&account=&job= | session | 求人ごとの期間集計（タイトル・条件（`cond`: 日本語 / 英語レベル・勤務地・職種・年収帯）・Hot Job 期間（`hot`）・閲覧件数・応募件数・採用・応募側の選考ステータス。閲覧の多い順）。job 指定でその求人の月次も。表 `cms_company_job_monthly`（SA の dataViewer 付与が要る） |
 | GET /api/targets?month=、GET /api/companies/:id/targets、GET …/targets/history | session | 目標（D1）、監査ログ |
 | PUT / DELETE /api/companies/:id/targets/:month、POST …/targets/copy、POST /api/targets/bulk-defaults | verified + 同一オリジン | 目標の登録・削除・コピー・一括既定値（更新 + 監査ログを 1 batch） |
 | GET / PUT /api/companies/:id/settings、GET /api/settings/overrides | session / verified | 企業設定（担当上書き・枠） |
 | GET / PUT /api/settings/plan-defaults | session / verified | プラン別の既定目標 |
 | GET /api/scout-unused?month= | session | その月の登録（D1）とシート取込の記録 |
+| GET /api/scout-unused/stats | session | ダッシュボード用の集計（月 × 理由 × CS 担当 × 企業種別 × 契約プラン の企業数。マート `cms_scout_unused_monthly` + D1 の最新の登録。2026-11-30〜） |
 | PUT / DELETE /api/scout-unused/:companyId/:month、POST /api/scout-unused/sync | verified + 同一オリジン | スカウト未利用の理由・補足の登録・削除（D1 + 監査ログを 1 batch → BigQuery MERGE）、未反映の再同期 |
 | POST /api/admin/cache/bump | verified | Worker キャッシュの破棄（cache_epoch +1） |
 
@@ -130,10 +142,12 @@ npm run d1:migrate:local && npm run seed:local
 ## 検証
 
 ```bash
-npm run typecheck && npm test          # 99 テスト（worker / shared / app / repo）
+npm run typecheck && npm test          # 188 テスト（worker / shared / app / repo）
 npm run build                          # dist/client（初期 JS 84 KB gz + ルート別 4〜9 KB gz）
 npx wrangler deploy --dry-run --outdir /tmp/wr
+rm -rf dist .wrangler/deploy && npm run build:staging && npx wrangler deploy --dry-run --outdir /tmp/wr-stg   # テスト環境の設定（Vite プラグインは環境を CLOUDFLARE_ENV で選ぶ。`--env` では切り替わらない）
 BQ_SA_KEY_FILE=/tmp/bq-key.json npm run dryrun   # 各クエリのスキャン量（< 10 MB）
+BQ_SA_KEY_FILE=/tmp/bq-key.json npm run dryrun:staging   # 同じ確認をテスト用マート（cms_stg_*）で
 ```
 
 ## 性能予算（計測はデプロイ後に `server-timing` ヘッダと DevTools で）
@@ -151,7 +165,8 @@ BQ_SA_KEY_FILE=/tmp/bq-key.json npm run dryrun   # 各クエリのスキャン�
 | いつ | 何を |
 |---|---|
 | 毎朝 07:45 JST | マートが更新される（失敗すると画面に警告。`bq-hgt.dwh.cms_refresh_log` と BigQuery Studio の実行履歴を見る） |
-| マートの SQL を変えたとき | `bq/marts/scheduled_query.sql` を直し、BigQuery Studio のスケジュールドクエリ（設定 ID は `bq/README.md`）に貼り替え。Worker 側の `src/worker/sql/*` と `DATA_VERSION` を合わせる |
+| 修正・機能追加をするとき | テスト環境に出す → ユーザーの OK → 本番（[リリースフロー](./docs/リリースフロー.md)）。マートを変えるならテスト用マート（`npm run marts:staging-sql`）で先に確認 |
+| マートの SQL を変えたとき | （テスト環境で OK のあと）`bq/marts/scheduled_query.sql` を直し、BigQuery Studio のスケジュールドクエリ（設定 ID は `bq/README.md`）に貼り替え。Worker 側の `src/worker/sql/*` と `DATA_VERSION` を合わせる |
 | マートを手動で再実行したとき | 設定 → 「Worker のキャッシュを捨てる」 |
 | 年 1 回（11 月頃） | `npm run holidays:update <内閣府 CSV>` で翌年の祝日を入れる（`tests/shared/businessDays.test.ts` が当年 + 翌年の存在を確認） |
 | 90 日ごと | SA `cms-bq-reader@` の鍵をローテーション（[Google Cloud 認証情報の発行手順](./docs/Google_Cloud認証情報の発行手順.md) §5）。台帳 §5.2 を更新 |

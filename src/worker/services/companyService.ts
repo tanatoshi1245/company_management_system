@@ -5,12 +5,14 @@ import { lastNMonths, monthOf, todayJst } from '../../shared/calendar/periods';
 import { monthProgress } from '../../shared/calendar/businessDays';
 import { DATA_VERSION } from '../../shared/schema/common';
 import type { BoardMeta } from '../../shared/schema/board';
-import { AccountSchema, AttributeRowSchema, JobRangeSchema, ScoutUnusedRowSchema, type Account, type AttributeRow, type AttributesResponse, type CompanyDetailResponse, type CompanySettings, type JobRange, type JobRow, type JobsResponse, type ScoutUnusedRow } from '../../shared/schema/company';
+import { AccountSchema, AttributeRowSchema, JobRangeSchema, ScoutUnusedRowSchema, type Account, type AttributeRow, type AttributesResponse, type CompanyDetailResponse, type CompanySettings, type JobRange, type JobRow, type JobsResponse, type ScoutUnusedRow, type SeriesBucket, type SeriesResponse } from '../../shared/schema/company';
+import { bucketKey, eachBucket } from '../../shared/calendar/buckets';
+import { isYmd } from '../../shared/calendar/periods';
 import { z } from 'zod';
 import { SELECTION_CARD_KEYS, STATUS_KEYS } from '../../shared/labels';
 import { martTtlSec, type RefreshMeta } from './refreshMeta';
 import { bool, buildBoardCompany, mergeCompany, MONTHS_IN_MART, num, numOrNull, str, toMonthly, type MonthlyAgg } from './boardService';
-import { applicationCohortQuery, benchSeriesQuery, companyAccountMonthlyQuery, companyJobMonthlyQuery, companyJobsQuery, companyLoginByIdQuery, companyMasterByIdQuery, companyMonthlyByIdQuery, dailyUsageQuery, memberAttributesQuery, scoutCohortQuery } from '../sql/companyDetail';
+import { applicationCohortQuery, benchSeriesQuery, companyAccountMonthlyQuery, companyDailyQuery, companyJobDailyQuery, companyJobMonthlyQuery, companyJobsDailyQuery, companyJobsQuery, companyLoginByIdQuery, companyMasterByIdQuery, companyMonthlyByIdQuery, dailyUsageQuery, memberAttributesDailyQuery, memberAttributesQuery, scoutCohortQuery } from '../sql/companyDetail';
 import { rowToValues, type TargetRow } from '../d1/targetsRepo';
 import type { SettingsRow } from '../d1/settingsRepo';
 
@@ -57,6 +59,9 @@ export function parseJobs(raw: unknown): JobRange[] {
 }
 
 /** 属性 API で指定できるアカウント種別 */
+/** 期間が日付（YYYY-MM-DD。週別 / 日別）か。月（YYYY-MM）なら false */
+const isDated = (v: string): boolean => isYmd(v);
+
 export const ACCOUNT_TYPES = ['直接', '紹介', '派遣'] as const;
 
 /** API の求人キー（'direct' = 企業への直接応募）→ マートの job_key */
@@ -146,7 +151,7 @@ export async function loadCompanyCore(client: BqClient, companyId: string, month
 
 export async function getCompanyCore(client: BqClient, companyId: string, month: string, refresh: RefreshMeta, cacheEpoch: string, opts: { now?: Date; refresh?: boolean; capSec?: number; ctx?: { waitUntil(p: Promise<unknown>): void } } = {}): Promise<{ core: CompanyCore | null; hit: boolean }> {
   const now = opts.now ?? new Date();
-  const key = await cacheKey('company-core', { id: companyId, month, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock });
+  const key = await cacheKey('company-core', { id: companyId, month, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock, mart: client.martEnv });
   if (!opts.refresh) {
     const hit = await cacheGet<CompanyCore>(key);
     if (hit) return { core: hit, hit: true };
@@ -158,7 +163,8 @@ export async function getCompanyCore(client: BqClient, companyId: string, month:
 
 /** 属性の内訳（期間 from〜to の月、アカウント種別 or 全体、求人 or 全求人）。マート側で集約済みの行を返す。求人指定時は閲覧 / 応募だけ（スカウトは求人に紐付かない） */
 export async function loadAttributes(client: BqClient, companyId: string, from: string, to: string, account: string | null, job: string | null = null): Promise<AttributesResponse> {
-  const res = await client.run(memberAttributesQuery(companyId, `${from}-01`, `${to}-01`, account, jobKeyToMart(job)));
+  // from / to が日付（YYYY-MM-DD）なら日付版のマート（週別 / 日別）、月（YYYY-MM）なら月次マート
+  const res = await client.run(isDated(from) ? memberAttributesDailyQuery(companyId, from, to, account, jobKeyToMart(job)) : memberAttributesQuery(companyId, `${from}-01`, `${to}-01`, account, jobKeyToMart(job)));
   const rows: AttributeRow[] = [];
   for (const r of res.rows) {
     const parsed = AttributeRowSchema.safeParse({ kind: String(r.kind), type: String(r.attribute_type), value: String(r.attribute_value), count: num(r.scouts), interested: num(r.interested_scouts) });
@@ -172,7 +178,7 @@ type CacheOpts = { now?: Date; refresh?: boolean; capSec?: number; ctx?: { waitU
 export async function getAttributes(client: BqClient, companyId: string, from: string, to: string, account: string | null, refresh: RefreshMeta, cacheEpoch: string, opts: CacheOpts & { job?: string | null } = {}): Promise<{ body: AttributesResponse; hit: boolean }> {
   const now = opts.now ?? new Date();
   const job = opts.job ?? null;
-  const key = await cacheKey('company-attributes', { id: companyId, from, to, account, job, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock });
+  const key = await cacheKey('company-attributes', { id: companyId, from, to, account, job, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock, mart: client.martEnv });
   if (!opts.refresh) {
     const hit = await cacheGet<AttributesResponse>(key);
     if (hit) return { body: hit, hit: true };
@@ -191,9 +197,11 @@ export function occupationGroup(v: string | null): string {
 }
 
 export async function loadJobs(client: BqClient, companyId: string, from: string, to: string, account: string | null, job: string | null): Promise<JobsResponse> {
+  // from / to が日付なら日付版（週別 / 日別）。その場合、求人の推移は /series が返すので monthly は空
+  const daily = isDated(from);
   const [agg, monthly] = await Promise.all([
-    client.run(companyJobsQuery(companyId, `${from}-01`, `${to}-01`, account)),
-    job === null ? Promise.resolve(null) : client.run(companyJobMonthlyQuery(companyId, jobKeyToMart(job) ?? job, `${from}-01`, `${to}-01`, account)),
+    client.run(daily ? companyJobsDailyQuery(companyId, from, to, account) : companyJobsQuery(companyId, `${from}-01`, `${to}-01`, account)),
+    job === null || daily ? Promise.resolve(null) : client.run(companyJobMonthlyQuery(companyId, jobKeyToMart(job) ?? job, `${from}-01`, `${to}-01`, account)),
   ]);
   const rows: JobRow[] = agg.rows.map((r) => ({
     key: jobKeyFromMart(String(r.job_key)),
@@ -202,6 +210,8 @@ export async function loadJobs(client: BqClient, companyId: string, from: string
     direct: bool(r.is_direct),
     publishFrom: str(r.publish_from),
     publishTo: str(r.publish_to),
+    updatedOn: str(r.job_updated_on),
+    live: bool(r.is_published_now),
     views: num(r.job_views),
     apps: num(r.applications),
     hiresApp: num(r.hires_from_application),
@@ -214,12 +224,58 @@ export async function loadJobs(client: BqClient, companyId: string, from: string
 
 export async function getJobs(client: BqClient, companyId: string, from: string, to: string, account: string | null, job: string | null, refresh: RefreshMeta, cacheEpoch: string, opts: CacheOpts = {}): Promise<{ body: JobsResponse; hit: boolean }> {
   const now = opts.now ?? new Date();
-  const key = await cacheKey('company-jobs', { id: companyId, from, to, account, job, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock });
+  const key = await cacheKey('company-jobs', { id: companyId, from, to, account, job, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock, mart: client.martEnv });
   if (!opts.refresh) {
     const hit = await cacheGet<JobsResponse>(key);
     if (hit) return { body: hit, hit: true };
   }
   const body = await loadJobs(client, companyId, from, to, account, job);
+  await cachePut(key, body, martTtlSec(refresh, now, opts.capSec), opts.ctx);
+  return { body, hit: false };
+}
+
+/** 週別 / 日別の実績。企業 × 日（求人指定時は求人 × 日も）を読み、連続のバケツ（0 埋め）に畳む */
+export async function loadSeries(client: BqClient, companyId: string, from: string, to: string, grain: 'day' | 'week', account: string | null, job: string | null): Promise<SeriesResponse> {
+  const [co, jb] = await Promise.all([
+    client.run(companyDailyQuery(companyId, from, to, account)),
+    job === null ? Promise.resolve(null) : client.run(companyJobDailyQuery(companyId, jobKeyToMart(job) ?? job, from, to, account)),
+  ]);
+  const zero = (b: { start: string; end: string }): SeriesBucket => ({ start: b.start, end: b.end, views: 0, apps: 0, hiresApp: 0, sent: 0, intReply: 0, hiresScout: 0, st: Object.fromEntries(SELECTION_CARD_KEYS.map((k) => [k, 0])) });
+  const buckets = eachBucket(from, to, grain).map(zero);
+  const byKey = new Map(buckets.map((b) => [bucketKey(b.start, grain), b]));
+  const at = (r: Row): SeriesBucket | undefined => byKey.get(bucketKey(String(r.usage_date), grain));
+  for (const r of co.rows) {
+    const b = at(r);
+    if (!b) continue;
+    b.sent += num(r.scout_sent);
+    b.intReply += num(r.interested_by_reply);
+    b.hiresScout += num(r.hires_from_scout);
+    // 求人指定時、応募側（閲覧・応募・採用・選考ステータス）は求人の行で入れる
+    if (jb) continue;
+    b.views += num(r.job_views);
+    b.apps += num(r.applications);
+    b.hiresApp += num(r.hires_from_application);
+    for (const k of SELECTION_CARD_KEYS) b.st[k] += num(r[k]);
+  }
+  for (const r of jb?.rows ?? []) {
+    const b = at(r);
+    if (!b) continue;
+    b.views += num(r.job_views);
+    b.apps += num(r.applications);
+    b.hiresApp += num(r.hires_from_application);
+    for (const k of SELECTION_CARD_KEYS) b.st[k] += num(r[k]);
+  }
+  return { from, to, grain, account, job, buckets };
+}
+
+export async function getSeries(client: BqClient, companyId: string, from: string, to: string, grain: 'day' | 'week', account: string | null, job: string | null, refresh: RefreshMeta, cacheEpoch: string, opts: CacheOpts = {}): Promise<{ body: SeriesResponse; hit: boolean }> {
+  const now = opts.now ?? new Date();
+  const key = await cacheKey('company-series', { id: companyId, from, to, grain, account, job, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock, mart: client.martEnv });
+  if (!opts.refresh) {
+    const hit = await cacheGet<SeriesResponse>(key);
+    if (hit) return { body: hit, hit: true };
+  }
+  const body = await loadSeries(client, companyId, from, to, grain, account, job);
   await cachePut(key, body, martTtlSec(refresh, now, opts.capSec), opts.ctx);
   return { body, hit: false };
 }
