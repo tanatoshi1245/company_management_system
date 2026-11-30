@@ -132,6 +132,18 @@ export function DashboardTab({ url, setUrl }: { url: DashboardUrl; setUrl: (patc
         ariaLabel={t.filterAria}
         sticky
         testId="su-filter"
+        quickLabel={t.quick}
+        quick={DASH_PRESETS.map((n) => {
+          const p = dashPreset(all, n);
+          const on = p.from === filters.from && p.to === filters.to;
+          // データの月数以上のプリセットは「全期間」と同じになるので出さない
+          if (n > 0 && n >= all.length) return null;
+          return (
+            <button key={n} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setPeriod(p.from, p.to)}>
+              {n > 0 ? t.preset.month(n) : t.preset.all}
+            </button>
+          );
+        })}
         summary={t.summary(range, months.length, fmtInt(dash.total))}
         chips={
           <>
@@ -175,21 +187,6 @@ export function DashboardTab({ url, setUrl }: { url: DashboardUrl; setUrl: (patc
             <button type="button" className="step" aria-label={t.next} title={t.next} disabled={!next} onClick={() => (next ? setPeriod(next.from, next.to) : undefined)}>
               ›
             </button>
-          </div>
-        </FilterGroup>
-        <FilterGroup label={t.quick}>
-          <div className="fp-presets">
-            {DASH_PRESETS.map((n) => {
-              const p = dashPreset(all, n);
-              const on = p.from === filters.from && p.to === filters.to;
-              // データの月数以上のプリセットは「全期間」と同じになるので出さない
-              if (n > 0 && n >= all.length) return null;
-              return (
-                <button key={n} type="button" className={`chip${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setPeriod(p.from, p.to)}>
-                  {n > 0 ? t.preset.month(n) : t.preset.all}
-                </button>
-              );
-            })}
           </div>
         </FilterGroup>
         <FilterGroup label={t.segment} grow>

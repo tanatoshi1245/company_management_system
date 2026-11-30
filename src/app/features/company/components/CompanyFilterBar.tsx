@@ -30,9 +30,9 @@ export function weekOptions(min: string, max: string): { key: string; start: str
 
 /**
  * 企業詳細の絞り込みパネル（ヘッダの下。スクロールしても画面の上に残る）。
- * 左から固定の順・固定の幅で: 期間の粒度（月別 / 週別 / 日別）→ 期間（前へ・開始・終了・次へ）→ アカウント（複数アカウントの企業だけ）→ クイック選択。
+ * 上段は左から固定の順・固定の幅で: 期間の粒度（月別 / 週別 / 日別）→ 期間（前へ・開始・終了・次へ）→ アカウント（複数アカウントの企業だけ）。
  * 粒度を切り替えても、粒度のボタン・期間の入力・アカウントの位置は動かない（期間の入力は同じ幅の枠に、月 / 週のプルダウンか日付の入力を入れ替える。2026-11-30 ユーザー指示）。
- * 下段に、表示中の期間の要約・選択中の条件（アカウント / 求人 / 掲載中のみ。✕ で外す）・リセット
+ * 下段に、クイック選択（粒度ごとにボタンが変わるので上段には置かない。パネルの高さを粒度で変えないため）・表示中の期間の要約・選択中の条件（アカウント / 求人 / 掲載中のみ。✕ で外す）・リセット
  */
 export function CompanyFilterBar({ d, sel, onPeriod, onAccount, jobLabel, onClearJob, liveOnly, onClearLive, onReset, isDefault }: { d: CompanyDetailResponse; sel: PeriodSelection; onPeriod: (patch: PeriodPatch) => void; onAccount: (account: string) => void; jobLabel: string | null; onClearJob: () => void; liveOnly: boolean; onClearLive: () => void; onReset: () => void; isDefault: boolean }) {
   const t = tCompany();
@@ -61,6 +61,12 @@ export function CompanyFilterBar({ d, sel, onPeriod, onAccount, jobLabel, onClea
       ariaLabel={f.aria}
       sticky
       testId="company-filter"
+      quickLabel={f.quick}
+      quick={presets.map((p) => (
+        <button key={p.key} type="button" className={`chip${isPresetActive(sel, p) ? ' on' : ''}`} aria-pressed={isPresetActive(sel, p)} onClick={() => onPeriod(sel.grain === 'month' ? { from: p.from, to: p.to } : { dfrom: p.dfrom, dto: p.dto })}>
+          {presetLabel(p.key, p.n)}
+        </button>
+      ))}
       summary={f.summary(range, periodLength(d, sel), f.lenUnit[sel.grain])}
       chips={
         <>
@@ -145,15 +151,6 @@ export function CompanyFilterBar({ d, sel, onPeriod, onAccount, jobLabel, onClea
           <Segmented options={accountOptions} value={sel.account} onChange={onAccount} ariaLabel={h.accountAria} />
         </FilterGroup>
       ) : null}
-      <FilterGroup label={f.quick} grow>
-        <div className="fp-presets">
-          {presets.map((p) => (
-            <button key={p.key} type="button" className={`chip${isPresetActive(sel, p) ? ' on' : ''}`} aria-pressed={isPresetActive(sel, p)} onClick={() => onPeriod(sel.grain === 'month' ? { from: p.from, to: p.to } : { dfrom: p.dfrom, dto: p.dto })}>
-              {presetLabel(p.key, p.n)}
-            </button>
-          ))}
-        </div>
-      </FilterGroup>
     </FilterPanel>
   );
 }

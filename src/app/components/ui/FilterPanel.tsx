@@ -2,17 +2,24 @@ import { useEffect, useRef, type ReactNode } from 'react';
 
 /**
  * 絞り込みのパネル（企業詳細の期間・スカウト未利用のダッシュボード）。
- * 上段 = 見出しつきの操作のまとまり（FilterGroup）を左から固定の順に並べる。下段 = いまの条件の要約・選択中の条件（外せるチップ）・リセット。
+ * 上段 = 見出しつきの操作のまとまり（FilterGroup）を左から固定の順に並べる。下段 = クイック選択（quick）・いまの条件の要約・選択中の条件（外せるチップ）・リセット。
+ * クイック選択は中身の幅が条件で変わる（月別 / 週別 / 日別でボタンが違う）ので、上段には置かず下段の左に置く（上段の折り返し方 = パネルの高さが条件で変わらないように）。
  * まとまりの幅は中身に関係なく決める（width / grow）ので、中の部品を切り替えても他のまとまりの位置は動かない。
  * sticky = スクロールしても画面の上に残す（下に並ぶ表の見出しを重ねるときは stickyVar に高さを書き出す）
  */
-export function FilterPanel({ ariaLabel, children, summary, chips, actions, sticky = false, stickyVar, testId }: { ariaLabel: string; children: ReactNode; summary?: ReactNode; /** 選択中の条件（FilterChip） */ chips?: ReactNode; /** 右下の操作（リセットなど） */ actions?: ReactNode; sticky?: boolean; /** パネルの高さを書き出す CSS 変数（例 `--filter-h`） */ stickyVar?: string; testId?: string }) {
+export function FilterPanel({ ariaLabel, children, quick, quickLabel, summary, chips, actions, sticky = false, stickyVar, testId }: { ariaLabel: string; children: ReactNode; /** クイック選択のボタン（下段の左） */ quick?: ReactNode; quickLabel?: string; summary?: ReactNode; /** 選択中の条件（FilterChip） */ chips?: ReactNode; /** 右下の操作（リセットなど） */ actions?: ReactNode; sticky?: boolean; /** パネルの高さを書き出す CSS 変数（例 `--filter-h`） */ stickyVar?: string; testId?: string }) {
   const ref = useStickyHeight<HTMLElement>(sticky ? stickyVar : undefined);
   return (
     <section ref={ref} className={`filter-panel${sticky ? ' sticky' : ''}`} role="search" aria-label={ariaLabel} data-testid={testId}>
       <div className="fp-groups">{children}</div>
-      {summary || chips || actions ? (
+      {quick || summary || chips || actions ? (
         <div className="fp-foot">
+          {quick ? (
+            <span className="fp-quick" role="group" aria-label={quickLabel}>
+              {quickLabel ? <span className="fp-label">{quickLabel}</span> : null}
+              <span className="fp-presets">{quick}</span>
+            </span>
+          ) : null}
           {summary ? <span className="fp-summary">{summary}</span> : null}
           {chips ? <span className="fp-chips">{chips}</span> : null}
           <span className="fp-spacer" />

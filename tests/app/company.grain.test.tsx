@@ -118,7 +118,7 @@ describe('企業詳細: 期間の粒度（月別 / 週別 / 日別）・求人�
     expect(screen.getByLabelText('開始月')).toBeTruthy();
   });
 
-  it('絞り込みパネル: 粒度を切り替えても まとまりの順（粒度 → 期間 → クイック選択）と 期間の枠の部品数は同じ。クイック選択・前へ / 次へ・リセット', async () => {
+  it('絞り込みパネル: 粒度を切り替えても 上段のまとまりの順（粒度 → 期間）と 期間の枠の部品数は同じ。クイック選択は下段。クイック選択・前へ / 次へ・リセット', async () => {
     window.history.replaceState(null, '', `/companies/${f.co.id}`);
     render(<App />);
     await waitFor(() => expect(screen.getByTestId('summary-jobs')).toBeTruthy(), { timeout: 8000 });
@@ -127,7 +127,9 @@ describe('企業詳細: 期間の粒度（月別 / 週別 / 日別）・求人�
     const periodKids = () => Array.from(panel().querySelector('.fp-period')!.children).map((e) => e.tagName);
     const monthLabels = labels();
     expect(monthLabels.slice(0, 2)).toEqual(['期間の粒度', '期間']);
-    expect(monthLabels[monthLabels.length - 1]).toBe('クイック選択');
+    // クイック選択は下段（上段のまとまりには入れない。粒度でボタンの幅が変わっても上段が折り返さないように）
+    expect(monthLabels).not.toContain('クイック選択');
+    expect(within(panel().querySelector('.fp-foot') as HTMLElement).getByRole('group', { name: 'クイック選択' })).toBeTruthy();
     expect(periodKids()).toEqual(['BUTTON', 'SELECT', 'SPAN', 'SELECT', 'BUTTON']);
     // 既定（契約開始から）ではリセットは押せない
     expect((within(panel()).getByRole('button', { name: 'リセット' }) as HTMLButtonElement).disabled).toBe(true);
