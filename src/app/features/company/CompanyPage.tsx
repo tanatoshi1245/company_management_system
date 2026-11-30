@@ -13,7 +13,8 @@ import { ApiError } from '../../lib/api';
 import { fmtMonthShort } from '../../../shared/calendar/periods';
 import { companyTypeLabel } from '../../../shared/i18n/labels';
 import { buildBreakdown, resolvePeriod, useCompanyModel, type CompanyTab } from './companyModel';
-import { CompanyHeader, type PeriodPatch } from './components/CompanyHeader';
+import { CompanyHeader } from './components/CompanyHeader';
+import { CompanyFilterBar, type PeriodPatch } from './components/CompanyFilterBar';
 import { CompanyTabs } from './components/CompanyTabs';
 import { SummaryPanel } from './components/SummaryPanel';
 import { ViewsAppsPanel } from './components/ViewsAppsPanel';
@@ -49,7 +50,7 @@ const URL_DEFAULTS: z.infer<typeof UrlSchema> = { from: '', to: '', grain: '', d
 const stateOf = (r: { data: unknown; error: Error | null; refreshing: boolean }): 'loading' | 'error' | 'ready' => (r.error ? 'error' : !r.data || r.refreshing ? 'loading' : 'ready');
 
 /**
- * 企業詳細: ヘッダ（期間の粒度 月別 / 週別 / 日別・期間・アカウント種別の切替、契約期間・契約残・最終ログインのカード）→ タブ（求人の実績 / スカウトの実績 / 選考状況）。
+ * 企業詳細: ヘッダ（契約期間・契約残・最終ログインのカード）→ 絞り込みパネル（期間の粒度 月別 / 週別 / 日別・期間・アカウント種別・クイック選択。位置は固定で、スクロールしても上に残る）→ タブ（求人の実績 / スカウトの実績 / 選考状況）。
  * 求人の実績タブ: 実績カード → 閲覧と応募の推移 → 誰が求人を見ているか（閲覧 / 応募）→ 求人ごとの表（求人フィルタ・掲載中のみ。選ぶと同じタブと選考状況がその求人の分に）。
  * スカウトの実績タブ: 実績カード → 送信と興味あり返信の推移 → 誰にスカウトを送っているか（送信 / 興味あり）→ スカウト未利用状況。
  * 選考状況タブ: 面接調整中 → 採用 の 6 枚。
@@ -133,7 +134,19 @@ export default function CompanyPage({ params }: PageProps) {
   };
   return (
     <div className={res.refreshing ? 'visually-dim' : ''}>
-      <CompanyHeader d={d} sel={sel} onPeriod={onPeriod} onAccount={(a) => setUrl({ account: a })} />
+      <CompanyHeader d={d} />
+      <CompanyFilterBar
+        d={d}
+        sel={sel}
+        onPeriod={onPeriod}
+        onAccount={(a) => setUrl({ account: a })}
+        jobLabel={jobLabel}
+        onClearJob={() => setJob('')}
+        liveOnly={url.live === '1'}
+        onClearLive={() => setUrl({ live: '' })}
+        onReset={() => setUrl({ from: '', to: '', grain: '', dfrom: '', dto: '', account: '', job: '', live: '' })}
+        isDefault={!(url.from || url.to || url.grain || url.dfrom || url.dto || url.account || url.job || url.live)}
+      />
       <CompanyTabs value={tab} onChange={(t2) => setUrl({ tab: t2 === 'jobs' ? '' : t2 })} />
       {series.error && dated ? <Notice tone="warn">{series.error.message}</Notice> : null}
       {/* タブごとに key を付けて別インスタンスにする（同じ構成の AttributePiePanel が使い回され、求人タブの 閲覧 / 応募 の選択がスカウトタブに残るのを防ぐ） */}

@@ -30,11 +30,13 @@ const UrlSchema = z.object({
   drep: z.string().max(2000).default(''),
   /** 契約体系（契約プランのキーのカンマ区切り） */
   dplan: z.string().max(200).default(''),
+  /** 企業種別（カンマ区切り） */
+  dtype: z.string().max(200).default(''),
   /** 登録数の棒グラフの切り口: 空 = 月別 / rep = CS 担当別 */
   dby: z.enum(['', 'rep']).default(''),
 });
 type Url = z.infer<typeof UrlSchema>;
-const URL_DEFAULTS: Url = { tab: '', mine: '0', owner: '', status: '', type: '', plan: '', q: '', dfrom: '', dto: '', drep: '', dplan: '', dby: '' };
+const URL_DEFAULTS: Url = { tab: '', mine: '0', owner: '', status: '', type: '', plan: '', q: '', dfrom: '', dto: '', drep: '', dplan: '', dtype: '', dby: '' };
 
 type TabKey = 'register' | 'dashboard';
 

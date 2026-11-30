@@ -90,3 +90,31 @@ table.data th.sortable:hover { color: var(--heading); }
 .caveat-list li { margin-bottom: 4px; }
 
 .login-screen .btn { margin-top: var(--s3); }
+
+/* 絞り込みのパネル（FilterPanel）: 見出しつきのまとまりを固定の順・固定の幅で並べ、下に要約・選択中の条件・リセット */
+.filter-panel { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 10px 14px 8px; margin: 0 0 var(--s3); }
+.filter-panel.sticky { position: sticky; top: 0; z-index: 10; box-shadow: 0 6px 10px -8px rgba(0, 0, 0, 0.25); }
+.filter-panel .fp-groups { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 20px; }
+.filter-panel .fp-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* 残りの幅を使うまとまり。入りきらないときは中で折り返さず、まとまりごと次の行へ送る */
+.filter-panel .fp-group.grow { flex: 1 1 auto; }
+.filter-panel .fp-label { font-size: var(--fs-11); font-weight: 700; color: var(--muted); letter-spacing: 0.04em; white-space: nowrap; }
+.filter-panel .fp-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 32px; }
+.filter-panel .fp-ctl .ctl { height: 32px; }
+.filter-panel .fp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--rule); font-size: var(--fs-12); min-height: 28px; }
+.filter-panel .fp-summary { color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
+.filter-panel .fp-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.filter-panel .fp-spacer { flex: 1; }
+.fp-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--heading); border-radius: var(--radius); padding: 1px 4px 1px 8px; font-size: var(--fs-11); font-weight: 600; }
+.fp-chip button { border: 0; background: transparent; color: inherit; font-size: 13px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: var(--radius); }
+.fp-chip button:hover { background: var(--surface); }
+/* 期間の入力: 前へ / 開始 / 〜 / 終了 / 次へ を固定の列に置く（粒度を切り替えても幅と位置が変わらない） */
+.fp-period { display: grid; grid-template-columns: 30px 150px 14px 150px 30px; align-items: center; gap: 4px; }
+.fp-period .ctl { width: 100%; min-width: 0; }
+.fp-period .sep { color: var(--muted); text-align: center; }
+.fp-period .step { height: 32px; padding: 0; border: 1px solid var(--rule-strong); background: var(--surface); border-radius: var(--radius); color: var(--ink); font-size: 17px; line-height: 1; cursor: pointer; }
+.fp-period .step:hover:not(:disabled) { background: var(--surface-low); }
+.fp-period .step:disabled { opacity: 0.4; cursor: not-allowed; }
+/* クイック選択（プリセット）: 小さめのチップ */
+.fp-presets { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.fp-presets .chip { padding: 4px 10px; }

@@ -1,7 +1,7 @@
 import type { ScoutUnusedStatRow } from '../../../shared/schema/scoutUnused';
 import { PIE_COLORS, PIE_OTHER_COLOR, contractPlanKey, reasonNo } from '../../../shared/labels';
 
-/** ダッシュボードの絞り込み。reps / plans の空 = すべて */
+/** ダッシュボードの絞り込み。reps / plans / types の空 = すべて */
 export interface DashFilters {
   from: string;
   to: string;
@@ -9,6 +9,17 @@ export interface DashFilters {
   reps: string[];
   /** 契約体系（契約プランのキー） */
   plans: string[];
+  /** 企業種別（typeKey の配列。今日の企業種別。契約企業マスタに無い企業は 不明） */
+  types?: string[];
+}
+
+/** 企業種別のキー（マスタに無い企業 = 不明） */
+export const typeKey = (r: Pick<ScoutUnusedStatRow, 'type'>): string => r.type ?? '不明';
+
+/** 期間のクイック選択: 直近 n か月（データのある月の末尾から）。n = 0 は全期間 */
+export function dashPreset(all: string[], n: number): { from: string; to: string } {
+  const to = all[all.length - 1];
+  return { from: n > 0 ? all[Math.max(0, all.length - n)] : all[0], to };
 }
 
 export const NO_REP_KEY = '(未設定)';
@@ -26,9 +37,17 @@ export function reasonColor(reason: string): string {
   return no >= 1 && no <= PIE_COLORS.length ? (PIE_COLORS[no - 1] as string) : PIE_OTHER_COLOR;
 }
 
-/** 期間・CS 担当・契約体系で絞る（except の項目は絞らない。選択肢の件数を他のフィルタと連動させるため） */
-export function filterStats(rows: ScoutUnusedStatRow[], f: DashFilters, except?: 'reps' | 'plans'): ScoutUnusedStatRow[] {
-  return rows.filter((r) => r.month >= f.from && r.month <= f.to && (except === 'reps' || !f.reps.length || f.reps.includes(repKey(r))) && (except === 'plans' || !f.plans.length || f.plans.includes(contractPlanKey(r.plan))));
+/** 期間・CS 担当・契約体系・企業種別で絞る（except の項目は絞らない。選択肢の件数を他のフィルタと連動させるため） */
+export function filterStats(rows: ScoutUnusedStatRow[], f: DashFilters, except?: 'reps' | 'plans' | 'types'): ScoutUnusedStatRow[] {
+  const types = f.types ?? [];
+  return rows.filter(
+    (r) =>
+      r.month >= f.from &&
+      r.month <= f.to &&
+      (except === 'reps' || !f.reps.length || f.reps.includes(repKey(r))) &&
+      (except === 'plans' || !f.plans.length || f.plans.includes(contractPlanKey(r.plan))) &&
+      (except === 'types' || !types.length || types.includes(typeKey(r))),
+  );
 }
 
 export interface ReasonSeries {
