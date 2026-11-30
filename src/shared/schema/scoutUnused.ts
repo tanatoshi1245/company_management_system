@@ -38,3 +38,12 @@ export type ScoutUnusedSaveResponse = z.infer<typeof ScoutUnusedSaveResponseSche
 
 export const ScoutUnusedSyncResponseSchema = z.object({ synced: z.number(), failed: z.number(), pending: z.number() });
 export type ScoutUnusedSyncResponse = z.infer<typeof ScoutUnusedSyncResponseSchema>;
+
+/**
+ * ダッシュボード用の集計（GET /api/scout-unused/stats）。対象月 × 理由 × CS 担当 × 企業種別 × 契約プラン ごとの企業数。
+ * reason = null は理由が未記入の行（シート取込で理由欄が空）。マート cms_scout_unused_monthly（毎朝更新。2024-05 以降）に D1 の最新の登録を重ねたもの
+ */
+export const ScoutUnusedStatRowSchema = z.object({ month: MonthSchema, reason: z.string().nullable(), rep: z.string().nullable(), type: z.string().nullable(), plan: z.string().nullable(), source: z.enum(['sheet', 'app']), n: z.number() });
+export type ScoutUnusedStatRow = z.infer<typeof ScoutUnusedStatRowSchema>;
+export const ScoutUnusedStatsResponseSchema = z.object({ months: z.array(MonthSchema), rows: z.array(ScoutUnusedStatRowSchema) });
+export type ScoutUnusedStatsResponse = z.infer<typeof ScoutUnusedStatsResponseSchema>;

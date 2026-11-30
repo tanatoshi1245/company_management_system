@@ -1,4 +1,5 @@
-// 複製元: sales_dashboard_IS-FS_ver2 の src/app/lib/format.ts。変更点: 比率・日数・簡略表記を追加、金額系を削除。
+// 複製元: sales_dashboard_IS-FS_ver2 の src/app/lib/format.ts。変更点: 比率・日数・簡略表記を追加、金額系を削除。言葉を含む書式は表示言語（src/shared/i18n/lang.ts）に従う。
+import { byLang, getLang } from '../../shared/i18n/lang';
 export function fmtInt(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '–';
   return Math.round(n).toLocaleString('ja-JP');
@@ -32,6 +33,11 @@ export function fmtNum(n: number | null | undefined, digits = 1): string {
 export function fmtCompact(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return '–';
   const a = Math.abs(n);
+  if (getLang() === 'en') {
+    if (a >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (a >= 10_000) return `${(n / 1_000).toFixed(a >= 100_000 ? 0 : 1)}K`;
+    return Math.round(n).toLocaleString('en-US');
+  }
   if (a >= 100_000_000) return `${(n / 100_000_000).toFixed(1)}億`;
   if (a >= 10_000) return `${(n / 10_000).toFixed(a >= 100_000 ? 0 : 1)}万`;
   return Math.round(n).toLocaleString('ja-JP');
@@ -57,17 +63,33 @@ export function daysBetween(a: string, b: string): number {
 
 /** "3 日前" / "今日" / "1 日前"。null は "記録なし" */
 export function fmtDaysAgo(ymd: string | null | undefined, today: string): string {
-  if (!ymd) return '記録なし';
+  if (!ymd) return byLang('記録なし', 'No record');
   const d = daysBetween(ymd, today);
-  if (d <= 0) return '今日';
-  if (d === 1) return '昨日';
-  return `${d} 日前`;
+  if (d <= 0) return byLang('今日', 'Today');
+  if (d === 1) return byLang('昨日', 'Yesterday');
+  return byLang(`${d} 日前`, `${d} days ago`);
 }
 
 /** 残り日数の表示: "残 45 日" / "終了" / "無期限" */
 export function fmtDaysLeft(days: number | null | undefined): string {
-  if (days === null || days === undefined) return '無期限';
-  if (days < 0) return `終了 ${-days} 日前`;
-  if (days === 0) return '本日終了';
-  return `残 ${days} 日`;
+  if (days === null || days === undefined) return byLang('無期限', 'No end date');
+  if (days < 0) return byLang(`終了 ${-days} 日前`, `Ended ${-days} ${-days === 1 ? 'day' : 'days'} ago`);
+  if (days === 0) return byLang('本日終了', 'Ends today');
+  return byLang(`残 ${days} 日`, `${days} ${days === 1 ? 'day' : 'days'} left`);
+}
+
+/** YYYY-MM-DD → "11/23（月）" / "Mon 11/23"（日別の推移の目盛・ツールチップ） */
+export function fmtMdDow(ymd: string): string {
+  const dow = new Date(`${ymd}T00:00:00Z`).getUTCDay();
+  return byLang(`${fmtMd(ymd)}（${'日月火水木金土'[dow]}）`, `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dow]} ${fmtMd(ymd)}`);
+}
+
+/** 期間 "11/23〜11/29"（同じ日なら 1 つだけ）。英語は "11/23–11/29" */
+export function fmtMdRange(from: string, to: string): string {
+  return from === to ? fmtMd(from) : `${fmtMd(from)}${byLang('〜', '–')}${fmtMd(to)}`;
+}
+
+/** 数 + 単位。日本語は "12 件"、英語は単位を後ろに空白つきで（"12 jobs"）。unit は今の言語の文字列を渡す */
+export function withUnit(n: number | null | undefined, unit: string): string {
+  return `${fmtInt(n)} ${unit}`;
 }

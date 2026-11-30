@@ -74,13 +74,22 @@ export type JobCond = z.infer<typeof JobCondSchema>;
 /** ホットジョブ（上位表示）の最新の設定期間。from = 観測の前日（記録開始 2026-11-11 より前の設定は null = 開始日不明）、to = 期限、lastSeen = 最後に観測した日（期限より前に止まっていれば途中終了） */
 export const JobHotSchema = z.object({ from: z.string().nullable(), to: z.string(), lastSeen: z.string(), startUnknown: z.boolean() });
 export type JobHot = z.infer<typeof JobHotSchema>;
-export const JobRowSchema = z.object({ key: z.string(), title: z.string(), account: z.string(), direct: z.boolean(), publishFrom: z.string().nullable(), publishTo: z.string().nullable(), views: z.number(), apps: z.number(), hiresApp: z.number(), st: z.record(z.string(), z.number()), cond: JobCondSchema.nullable(), hot: JobHotSchema.nullable() });
+export const JobRowSchema = z.object({ key: z.string(), title: z.string(), account: z.string(), direct: z.boolean(), publishFrom: z.string().nullable(), publishTo: z.string().nullable(), /** 求人の更新日（jobs_all.recruitment_updated_at の日付。直接応募・不明は null） */ updatedOn: z.string().nullable().default(null), /** 今日掲載中（active_jobs にある）か */ live: z.boolean().default(false), views: z.number(), apps: z.number(), hiresApp: z.number(), st: z.record(z.string(), z.number()), cond: JobCondSchema.nullable(), hot: JobHotSchema.nullable() });
 export type JobRow = z.infer<typeof JobRowSchema>;
 export const JobMonthlyRowSchema = z.object({ month: z.string(), views: z.number(), apps: z.number(), hiresApp: z.number(), st: z.record(z.string(), z.number()) });
 export type JobMonthlyRow = z.infer<typeof JobMonthlyRowSchema>;
 /** GET /api/companies/:id/jobs の応答。monthly は job 指定時だけ（その求人の月次） */
 export const JobsResponseSchema = z.object({ from: z.string(), to: z.string(), account: z.string().nullable(), job: z.string().nullable(), rows: z.array(JobRowSchema), monthly: z.array(JobMonthlyRowSchema) });
 export type JobsResponse = z.infer<typeof JobsResponseSchema>;
+
+/**
+ * 週別 / 日別の実績（GET /api/companies/:id/series）。期間 from〜to（日付）を grain で区切った連続のバケツ（動きの無い日も 0 で埋める）。
+ * week は月曜始まりで、先頭と末尾は期間で切る。job 指定時は 閲覧 / 応募 / 採用（応募経由）/ st がその求人の分（スカウトは求人に紐付かないので企業の値のまま）
+ */
+export const SeriesBucketSchema = z.object({ start: z.string(), end: z.string(), views: z.number(), apps: z.number(), hiresApp: z.number(), sent: z.number(), intReply: z.number(), hiresScout: z.number(), st: z.record(z.string(), z.number()) });
+export type SeriesBucket = z.infer<typeof SeriesBucketSchema>;
+export const SeriesResponseSchema = z.object({ from: z.string(), to: z.string(), grain: z.enum(['day', 'week']), account: z.string().nullable(), job: z.string().nullable(), buckets: z.array(SeriesBucketSchema) });
+export type SeriesResponse = z.infer<typeof SeriesResponseSchema>;
 
 /** スカウト未利用の記録（cms_company_master.scout_unused_json。契約期間に入る月だけ、月の降順） */
 export const ScoutUnusedRowSchema = z.object({ month: z.string(), reason: z.string().nullable(), remarks: z.string().nullable(), source: z.enum(['sheet', 'app']).default('sheet') });

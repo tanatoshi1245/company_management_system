@@ -47,6 +47,10 @@ export const MetaResponseSchema = z.object({
   holidaysVersion: z.string(),
   dataSchemaVersion: z.number(),
   mock: z.boolean(),
+  /** 環境: production（本番）/ staging（テスト環境。実データ・テスト用マートと D1）/ preview（PR プレビュー。サンプルデータ） */
+  appEnv: z.string().default('production'),
+  /** 読んでいるマートの系統（prod = cms_* / staging = cms_stg_*） */
+  martEnv: z.enum(['prod', 'staging']).default('prod'),
 });
 export type MetaResponse = z.infer<typeof MetaResponseSchema>;
 

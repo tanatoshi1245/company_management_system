@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
-import type { AttributesResponse, CompanyDetailResponse, JobRow, JobsResponse } from '../../../shared/schema/company';
+import type { AttributesResponse, CompanyDetailResponse, JobRow, JobsResponse, SeriesResponse } from '../../../shared/schema/company';
+import { MAX_DAY_RANGE, rangeDays, type Grain } from '../../../shared/calendar/buckets';
 import type { BenchRow } from '../../../shared/schema/board';
 import { makeContext, scoreCompany, type ScoredCompany } from '../../../shared/metrics/score';
-import { LEVEL_ATTRIBUTES, SELECTION_CARD_KEYS } from '../../../shared/labels';
-import { endOfMonth, monthOf } from '../../../shared/calendar/periods';
+import { IN_SELECTION_KEYS, LEVEL_ATTRIBUTES, SELECTION_CARD_KEYS } from '../../../shared/labels';
+import { addDays, endOfMonth, isYmd, monthOf, startOfWeek } from '../../../shared/calendar/periods';
 import type { PieMode } from './components/AttributePiePanel';
 
 export interface SeriesByMonth {
+  /** x 軸のキー: 月別は月（YYYY-MM）、週別 / 日別はバケツの最初の日（YYYY-MM-DD） */
   months: string[];
   /** 表示期間の最初の月 */
   fromMonth: string;
@@ -53,6 +55,12 @@ export interface CompanyModel {
   selection: Record<string, number>;
   /** 選択中の求人（求人 API の集約行）。未選択・期間内にデータ無しは null */
   jobRow: JobRow | null;
+  /** 期間の粒度（月別 / 週別 / 日別） */
+  grain: Grain;
+  /** 週別 / 日別: バケツの最初の日 → 最後の日（目盛・ツールチップの表示用）。月別は空 */
+  bucketEnd: Record<string, string>;
+  /** 週別 / 日別で、推移のデータ（/series）をまだ取得できていない（数値は 0 のまま） */
+  seriesPending: boolean;
 }
 
 export type CompanyTab = 'jobs' | 'scout' | 'selection';
@@ -63,8 +71,14 @@ export const COMPANY_TABS: { key: CompanyTab; label: string }[] = [
 ];
 
 export interface PeriodSelection {
+  /** 月別の期間（月）。週別 / 日別では dfrom / dto の月 */
   from: string;
   to: string;
+  /** 期間の粒度: month = 月別（既定）/ week = 週別（月曜始まり）/ day = 日別（最大 93 日） */
+  grain: Grain;
+  /** 週別 / 日別の期間（日付）。月別のときは期間の最初の月の 1 日〜最後の月の末日（当月はデータ最終日） */
+  dfrom: string;
+  dto: string;
   /** '' = 全体、それ以外はアカウント種別（直接 / 紹介 / 派遣） */
   account: string;
   /** '' = 全求人、それ以外は求人キー（set_id / job_id、または 'direct'） */
@@ -105,16 +119,49 @@ export function defaultPeriod(d: CompanyDetailResponse): { from: string; to: str
   return { from: start > first ? (start > d.meta.month ? d.meta.month : start) : first, to: d.meta.month };
 }
 
-/** URL の from / to / account を検証して確定させる（窓の外・逆順・無いアカウントは既定に戻す） */
-export function resolvePeriod(d: CompanyDetailResponse, url: { from: string; to: string; account: string; job?: string }): PeriodSelection {
+/** 日付で選べる範囲: 窓の最初の月の 1 日 〜 データ最終日（マートは前日分まで。無ければ今日） */
+export function dateWindow(d: CompanyDetailResponse): { min: string; max: string } {
+  const min = `${d.meta.months[0]}-01`;
+  const max = d.meta.dataDate >= min ? d.meta.dataDate : d.meta.asOf;
+  return { min, max };
+}
+
+/** 週別の既定の週数（直近 12 週）と、日別の既定の日数（直近 30 日） */
+export const DEFAULT_WEEKS = 12;
+export const DEFAULT_DAYS = 30;
+
+/** 週別 / 日別の期間を確定させる（窓の外は窓に寄せる。週別は月曜〜日曜に揃える。日別は最大 93 日） */
+export function resolveDateRange(d: CompanyDetailResponse, grain: 'week' | 'day', dfrom: string, dto: string): { dfrom: string; dto: string } {
+  const { min, max } = dateWindow(d);
+  const clamp = (v: string) => (v < min ? min : v > max ? max : v);
+  let to = isYmd(dto) ? clamp(dto) : max;
+  let from = isYmd(dfrom) ? clamp(dfrom) : grain === 'week' ? addDays(startOfWeek(to), -7 * (DEFAULT_WEEKS - 1)) : addDays(to, -(DEFAULT_DAYS - 1));
+  if (from > to) from = to;
+  if (grain === 'week') {
+    from = clamp(startOfWeek(from));
+    to = clamp(addDays(startOfWeek(to), 6));
+  } else if (rangeDays(from, to) > MAX_DAY_RANGE) {
+    from = addDays(to, -(MAX_DAY_RANGE - 1));
+  }
+  return { dfrom: clamp(from), dto: to };
+}
+
+/** URL の from / to / account / grain / dfrom / dto を検証して確定させる（窓の外・逆順・無いアカウントは既定に戻す） */
+export function resolvePeriod(d: CompanyDetailResponse, url: { from: string; to: string; account: string; job?: string; grain?: string; dfrom?: string; dto?: string }): PeriodSelection {
   const def = defaultPeriod(d);
   const months = d.meta.months;
+  const account = d.accounts.length > 1 && d.accounts.some((a) => a.type === url.account) ? url.account : '';
+  const job = /^(\d{1,12}|direct)$/.test(url.job ?? '') ? (url.job as string) : '';
+  if (url.grain === 'week' || url.grain === 'day') {
+    const r = resolveDateRange(d, url.grain, url.dfrom ?? '', url.dto ?? '');
+    return { from: monthOf(r.dfrom), to: monthOf(r.dto), grain: url.grain, dfrom: r.dfrom, dto: r.dto, account, job };
+  }
   const to = months.includes(url.to) ? url.to : def.to;
   let from = months.includes(url.from) ? url.from : def.from;
   if (from > to) from = to;
-  const account = d.accounts.length > 1 && d.accounts.some((a) => a.type === url.account) ? url.account : '';
-  const job = /^(\d{1,12}|direct)$/.test(url.job ?? '') ? (url.job as string) : '';
-  return { from, to, account, job };
+  const { max } = dateWindow(d);
+  const end = endOfMonth(`${to}-01`);
+  return { from, to, grain: 'month', dfrom: `${from}-01`, dto: end > max && `${to}-01` <= max ? max : end, account, job };
 }
 
 /** 属性 API の応答 → 円グラフ用の内訳（mode × 属性種別 → 値と件数） */
@@ -141,6 +188,16 @@ export function buildBreakdown(attrs: AttributesResponse | null): Record<PieMode
   return out;
 }
 
+/** 日付の期間 start〜end に掲載期間が重なる求人数（set_id で重複排除）。週別 / 日別用 */
+export function countJobsRange(jobs: CompanyDetailResponse['jobs'], start: string, end: string, account: string): number {
+  const keys = new Set<string>();
+  for (const j of jobs) {
+    if (account && j.account !== account) continue;
+    if (j.from <= end && (j.to === null || j.to >= start)) keys.add(j.key);
+  }
+  return keys.size;
+}
+
 /** 期間に掲載期間が重なる求人数（set_id で重複排除）。アカウント指定ならそのアカウントの求人だけ */
 export function countJobs(jobs: CompanyDetailResponse['jobs'], from: string, to: string, account: string, asOf: string): number {
   const start = `${from}-01`;
@@ -153,7 +210,7 @@ export function countJobs(jobs: CompanyDetailResponse['jobs'], from: string, to:
   return keys.size;
 }
 
-export function useCompanyModel(d: CompanyDetailResponse | null, sel: PeriodSelection | null, jobs: JobsResponse | null = null): CompanyModel | null {
+export function useCompanyModel(d: CompanyDetailResponse | null, sel: PeriodSelection | null, jobs: JobsResponse | null = null, seriesRes: SeriesResponse | null = null): CompanyModel | null {
   return useMemo(() => {
     if (!d || !sel) return null;
     const month = d.meta.month;
@@ -161,6 +218,48 @@ export function useCompanyModel(d: CompanyDetailResponse | null, sel: PeriodSele
     const ctx = makeContext(benchForMonth, d.meta.benchMinN, d.meta.bizDays.rate, d.meta.bizDays.elapsed, d.meta.isCurrentMonth);
     const scored = scoreCompany(d.company, ctx);
     const months = d.monthly.map((m) => m.month);
+    // 週別 / 日別: /series のバケツ（期間・アカウント・求人で集計済み）から組み立てる。月次のマートと同じ fact の日付版なので、月で足せば月別の値に一致する
+    if (sel.grain !== 'month') {
+      const ready = seriesRes !== null && seriesRes.grain === sel.grain && seriesRes.from === sel.dfrom && seriesRes.to === sel.dto && (seriesRes.account ?? '') === sel.account && (seriesRes.job ?? '') === sel.job;
+      const buckets = ready ? seriesRes.buckets : [];
+      const keys = buckets.map((b) => b.start);
+      const sumOf = (f: (b: SeriesResponse['buckets'][number]) => number) => buckets.reduce((a, b) => a + f(b), 0);
+      const jobOn = sel.job !== '';
+      const jobRow = jobOn && jobs !== null ? (jobs.rows.find((r) => r.key === sel.job) ?? null) : null;
+      const selection: Record<string, number> = {};
+      for (const k of SELECTION_CARD_KEYS) selection[k] = sumOf((b) => b.st[k] ?? 0);
+      const last = buckets[buckets.length - 1];
+      // 週別の最後の週がまだ日曜まで来ていなければ途中経過
+      const partialLast = sel.grain === 'week' && Boolean(last) && last.end < addDays(startOfWeek(last.start), 6);
+      const base = { months: keys, fromMonth: keys[0] ?? sel.dfrom, truncated: false, partialLast };
+      const totals: Totals = {
+        months: keys,
+        fromMonth: base.fromMonth,
+        truncated: false,
+        jobsDistinct: jobOn ? (jobRow ? 1 : 0) : countJobsRange(d.jobs, sel.dfrom, sel.dto, sel.account),
+        views: sumOf((b) => b.views),
+        apps: sumOf((b) => b.apps),
+        hiresApp: sumOf((b) => b.hiresApp),
+        sent: sumOf((b) => b.sent),
+        intReply: sumOf((b) => b.intReply),
+        hiresScout: sumOf((b) => b.hiresScout),
+        // 週別 / 日別の「選考中」は、期間中に応募 / 興味あり返信した人のうち今 選考中（面接調整中〜最終面接）の人数
+        inSel: IN_SELECTION_KEYS.reduce((a, k) => a + (selection[k] ?? 0), 0),
+      };
+      return {
+        scored,
+        months,
+        period: keys,
+        totals,
+        viewsApps: { ...base, views: buckets.map((b) => b.views), apps: buckets.map((b) => b.apps) },
+        scoutTrend: { ...base, sent: buckets.map((b) => b.sent), intReply: buckets.map((b) => b.intReply) },
+        selection,
+        jobRow,
+        grain: sel.grain,
+        bucketEnd: Object.fromEntries(buckets.map((b) => [b.start, b.end])),
+        seriesPending: !ready,
+      };
+    }
     // 選択期間 from〜to の月をそのまま使う（契約期間で切らない。既定の開始は契約開始月だが、前に広げれば前回の契約期間の実績も見られる。2026-11-04〜）
     const startMonth = monthOf(d.company.contract.from);
     const period = months.filter((m) => m >= sel.from && m <= sel.to);
@@ -207,6 +306,9 @@ export function useCompanyModel(d: CompanyDetailResponse | null, sel: PeriodSele
       scoutTrend: { ...base, sent: series('sent'), intReply: series('intReply') },
       selection,
       jobRow,
+      grain: 'month',
+      bucketEnd: {},
+      seriesPending: false,
     };
-  }, [d, sel, jobs]);
+  }, [d, sel, jobs, seriesRes]);
 }

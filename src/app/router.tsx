@@ -1,8 +1,11 @@
 import { lazy, useSyncExternalStore, type ComponentType, type LazyExoticComponent, type MouseEvent, type ReactNode } from 'react';
+import { splitLangPath, withLangPath, type Lang } from '../shared/i18n/lang';
 
 /**
  * 小さなルータ（History API）。ルートは 6 つだけなのでライブラリは入れない。
  * 画面は React.lazy で分割（ルートごとに 1 チャンク）。
+ * 英語ページは同じルートの先頭に `/en` を付けた URL（`/en/companies/123`）。useLocation は `/en` を外したパスと言語を返し、
+ * navigate / Link は今の言語の接頭辞を自動で付ける（画面のコードは言語を意識せず `/companies/123` と書く）。
  */
 export type RouteKey = 'home' | 'company' | 'targets' | 'targetForm' | 'scoutUnused' | 'settings' | 'help';
 
@@ -97,17 +100,34 @@ function snapshot(): string {
 }
 
 export interface Location {
+  /** アプリ内のパス（英語ページの `/en` は外してある） */
   pathname: string;
   search: string;
+  /** URL から決まる表示言語（`/en/...` = en） */
+  lang: Lang;
 }
 
 export function useLocation(): Location {
   const s = useSyncExternalStore(subscribe, snapshot, snapshot);
   const i = s.indexOf('?');
-  return i === -1 ? { pathname: s, search: '' } : { pathname: s.slice(0, i), search: s.slice(i) };
+  const { lang, path } = splitLangPath(i === -1 ? s : s.slice(0, i));
+  return { pathname: path, search: i === -1 ? '' : s.slice(i), lang };
 }
 
-export function navigate(to: string, opts: { replace?: boolean } = {}): void {
+/** 今の URL の表示言語 */
+export function currentLang(): Lang {
+  return typeof window === 'undefined' ? 'ja' : splitLangPath(window.location.pathname).lang;
+}
+
+/** 今のページの別言語版の URL（パスとクエリはそのまま） */
+export function langHref(lang: Lang): string {
+  const { path } = splitLangPath(window.location.pathname);
+  return withLangPath(path + window.location.search, lang);
+}
+
+export function navigate(to: string, opts: { replace?: boolean; lang?: Lang } = {}): void {
+  // アプリ内のパスには今の言語（または指定の言語）の接頭辞を付ける
+  to = withLangPath(to, opts.lang ?? currentLang());
   if (opts.replace) {
     // 絞り込みの変更など同じ画面内の URL 更新。保存済みのスクロール位置は引き継ぐ
     window.history.replaceState(window.history.state ?? null, '', to);
@@ -120,9 +140,10 @@ export function navigate(to: string, opts: { replace?: boolean } = {}): void {
 }
 
 export function Link({ to, children, className, replace, onClick, ...rest }: { to: string; children: ReactNode; className?: string; replace?: boolean; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void; 'aria-current'?: 'page' | undefined; title?: string }) {
+  const href = withLangPath(to, currentLang());
   return (
     <a
-      href={to}
+      href={href}
       className={className}
       {...rest}
       onClick={(e) => {

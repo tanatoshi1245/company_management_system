@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { tc } from '../i18n/common';
 
 export class ApiError extends Error {
   constructor(
@@ -25,7 +26,9 @@ async function handle<T>(res: Response, schema?: Schema<T>): Promise<T> {
   }
   if (!res.ok) {
     const err = (json as { error?: string; code?: string; login?: string; details?: { path: string; message: string }[] } | null) ?? {};
-    throw new ApiError(err.error ?? `HTTP ${res.status}`, res.status, err.code ?? 'http', err.login ?? null, err.details ?? []);
+    // サーバの文言は日本語。英語表示では code から英語の文言にする（辞書に無い code はサーバの文言のまま）
+    const localized = err.code ? tc().errors[err.code] : undefined;
+    throw new ApiError(localized ?? err.error ?? `HTTP ${res.status}`, res.status, err.code ?? 'http', err.login ?? null, err.details ?? []);
   }
   // 開発時だけ応答の形を検証する（本番は速度優先でそのまま）
   if (schema && import.meta.env.DEV) {

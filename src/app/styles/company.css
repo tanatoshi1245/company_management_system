@@ -138,3 +138,12 @@ dl.kv > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8
 dl.kv dt { color: var(--ink-soft); font-size: var(--fs-12); }
 dl.kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .card-head .segmented { margin-left: auto; }
+/* スカウト未利用のダッシュボード: 最多の理由のタイルは文字なので小さめにして折り返す */
+.stat .v.top-reason { font-size: var(--fs-14); white-space: normal; line-height: 1.35; padding-top: 3px; }
+/* 期間の粒度（月別 / 週別 / 日別）: 粒度の切替と開始〜終了を 1 行に（狭いときは折り返す） */
+.co-head-actions .field.period { flex-wrap: wrap; row-gap: 6px; }
+.co-head-actions .field.period input[type='date'] { width: 140px; }
+/* スカウト未利用のダッシュボードの期間（開始月〜終了月） */
+.sticky-bar .field.period { display: inline-flex; align-items: center; gap: 4px; }
+.sticky-bar .field.period > span:first-child { font-size: var(--fs-11); font-weight: 700; color: var(--muted); letter-spacing: 0.04em; margin-right: 2px; }
+.sticky-bar .field.period .sep { color: var(--muted); }

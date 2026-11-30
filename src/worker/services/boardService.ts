@@ -14,6 +14,7 @@ import { martTtlSec, type RefreshMeta } from './refreshMeta';
 import type { TargetRow } from '../d1/targetsRepo';
 import { rowToValues } from '../d1/targetsRepo';
 import type { SettingsRow } from '../d1/settingsRepo';
+import { contractKindOfPlan, type ContractKind, type ContractPlan } from '../../shared/labels';
 
 export const MONTHS_IN_MART = 14;
 
@@ -52,10 +53,32 @@ interface MonthlyRow {
 const ZERO: MonthlyRow = { contracted: false, jobs: 0, jobsInMonth: 0, newJobs: 0, sent: 0, sentManual: 0, sentAuto: 0, sentCtd: 0, int: 0, intReply: 0, apps: 0, views: 0, hires: 0, inSel: 0, noResp: 0, hired: 0, loginDays: null };
 
 /**
- * 契約体系。Daijob プロファイルの contract_type（広告掲載型 / 採用成功報酬型）を正、無ければ SF のプラン名
+ * 契約プラン（契約体系）。企業種別マスター（働くDB の契約から判定。cms_company_master.contract_type_unified / contract_plan_unified）が元（2026-11-30〜）:
+ * 広告掲載型 → ad、成果報酬（導入金あり）→ success_fee、成果報酬（導入金なし）→ success_nofee、社内 → internal。
+ * プランが不明でも契約種別が分かれば ad / success（導入金不明）。マートに列が無い / 値が無いときだけ旧ロジック（contractKindOf: プロファイルの contract_type → SF のプラン名）
+ */
+export function contractPlanOf(contractType: string | null, contractPlan: string | null, djContractType: string | null = null, planName: string | null = null): ContractPlan {
+  const plan = (contractPlan ?? '').trim();
+  if (plan === '広告掲載型') return 'ad';
+  if (plan === '成果報酬（導入金あり）') return 'success_fee';
+  if (plan === '成果報酬（導入金なし）') return 'success_nofee';
+  if (plan === '社内') return 'internal';
+  const type = (contractType ?? '').trim();
+  if (type === '広告掲載型') return 'ad';
+  if (type === '採用成功報酬型') return 'success';
+  if (type === '社内') return 'internal';
+  if (contractType === null && contractPlan === null) {
+    const k = contractKindOf(djContractType, planName);
+    return k === 'internal' ? 'internal' : k;
+  }
+  return 'unknown';
+}
+
+/**
+ * 旧ロジックの契約体系（2026-11-30 まで。マートに企業種別マスターの列が無いときの予備）。Daijob プロファイルの contract_type（広告掲載型 / 採用成功報酬型）を正、無ければ SF のプラン名
  * （成果報酬 / 採用成功 / 人材紹介 / RPO / CF → 成功報酬、DJ / WA → 広告掲載）。どちらも無ければ unknown
  */
-export function contractKindOf(djContractType: string | null, planName: string | null): 'ad' | 'success' | 'unknown' {
+export function contractKindOf(djContractType: string | null, planName: string | null): ContractKind {
   const t = (djContractType ?? '').trim();
   if (t === '広告掲載型') return 'ad';
   if (t === '採用成功報酬型') return 'success';
@@ -82,6 +105,7 @@ export function buildBoardCompany(r: Row, mm: Map<string, MonthlyRow>, lg: Row |
   const series = (k: keyof MonthlyRow): number[] => months.map((ym) => num(mm.get(ym)?.[k] ?? 0));
   const ownerEmail = str(r.cs_owner_email_default);
   const ownerName = str(r.cs_owner_name_default);
+  const contractPlan = contractPlanOf(str(r.contract_type_unified), str(r.contract_plan_unified), str(r.dj_contract_type), str(r.plan_name));
   return {
     id,
     name: String(r.company_name ?? r.internal_name ?? id),
@@ -91,7 +115,11 @@ export function buildBoardCompany(r: Row, mm: Map<string, MonthlyRow>, lg: Row |
     state,
     plan: str(r.plan_name),
     planSrc: String(r.plan_source ?? 'none'),
-    contractKind: contractKindOf(str(r.dj_contract_type), str(r.plan_name)),
+    contractKind: contractKindOfPlan(contractPlan),
+    contractPlan,
+    contractSrc: String(r.contract_source ?? 'none'),
+    contractSrcDate: str(r.contract_source_date),
+    service: str(r.htdb_service),
     accountTypes: accountTypesOf(str(r.account_types), String(r.company_type ?? '不明')),
     owner: { email: ownerEmail, name: ownerName, src: ownerEmail || ownerName ? String(r.owner_source ?? 'none') : 'none' },
     sfOwnerName: str(r.sf_account_owner_name),
@@ -196,7 +224,7 @@ export async function loadBoardCore(client: BqClient, month: string, refresh: Re
 /** Cache API 付き。キー = 月 + マートの版 + cache_epoch + 応答の版 */
 export async function getBoardCore(client: BqClient, month: string, refresh: RefreshMeta, cacheEpoch: string, opts: { now?: Date; refresh?: boolean; capSec?: number; ctx?: { waitUntil(p: Promise<unknown>): void } } = {}): Promise<{ core: BoardCore; hit: boolean }> {
   const now = opts.now ?? new Date();
-  const key = await cacheKey('board-core', { month, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock });
+  const key = await cacheKey('board-core', { month, dv: refresh.dataVersion, epoch: cacheEpoch, v: DATA_VERSION, mock: client.mock, mart: client.martEnv });
   if (!opts.refresh) {
     const hit = await cacheGet<BoardCore>(key);
     if (hit) return { core: hit, hit: true };

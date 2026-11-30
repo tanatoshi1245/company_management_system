@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { isDefaultTypeFilter, type BoardFilters, type EndingFilter, type YesNo } from '../../../../shared/metrics/board';
-import { ENDING_LABEL, ENDING_OPTIONS, YES_NO_LABEL } from '../../../../shared/metrics/board';
-import { COMPANY_TYPES, COMPANY_TYPE_SHORT } from '../../../../shared/labels';
+import { isDefaultTypeFilter, NO_OWNER_KEY, type BoardFilters, type EndingFilter, type YesNo } from '../../../../shared/metrics/board';
+import { endingLabel, ENDING_OPTIONS, yesNoLabel } from '../../../../shared/metrics/board';
+import { COMPANY_TYPES, CONTRACT_PLANS, RARE_CONTRACT_PLANS } from '../../../../shared/labels';
+import { companyTypeLabel, contractPlanLabel } from '../../../../shared/i18n/labels';
+import { trv } from '../../../../shared/i18n/values';
+import { tc } from '../../../i18n/common';
 import { Chip } from '../../../components/ui/Chip';
 import { Icon } from '../../../components/ui/Icon';
+import { t as tHome } from '../locale';
 
 interface Props {
   filters: BoardFilters;
   onChange: (patch: Partial<BoardFilters>) => void;
   owners: { key: string; label: string; name: string; count: number }[];
   types: { key: string; count: number }[];
+  plans: { key: string; count: number }[];
   mineCount: number;
   activeCount: number;
   onClear: () => void;
@@ -38,7 +43,7 @@ export function MultiPick({ label, ariaLabel, options, value, onChange, isDefaul
   return (
     <details className="industry-pick" ref={ref} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>
-        <span className={`chip ${isDefault ? '' : 'on'}`} aria-label={`${ariaLabel}で絞り込み`}>
+        <span className={`chip ${isDefault ? '' : 'on'}`} aria-label={tc().filterBy(ariaLabel)}>
           {label}
           {isDefault ? '' : ` ${value.length}`}
           <Icon name="chevronDown" size={14} />
@@ -57,58 +62,66 @@ export function MultiPick({ label, ariaLabel, options, value, onChange, isDefaul
   );
 }
 
-/** 固定のフィルタ行（契約中の企業が対象）。担当=自分・CS 担当・企業種別・契約終了・検索。状態は URL に保持される */
+/** 固定のフィルタ行（契約中の企業が対象）。担当=自分・CS 担当・企業種別・契約体系・契約終了・検索。状態は URL に保持される */
 export function BoardFilterBar(p: Props) {
   const [q, setQ] = useState(p.filters.q);
   useEffect(() => setQ(p.filters.q), [p.filters.q]);
   useEffect(() => {
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (q !== p.filters.q) p.onChange({ q });
     }, 150);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
-  const typeCount = new Map(p.types.map((t) => [t.key, t.count]));
+  const c = tc();
+  const t = tHome().filter;
+  const typeCount = new Map(p.types.map((x) => [x.key, x.count]));
   const typeIsDefault = isDefaultTypeFilter(p.filters.type);
   // 不明・NW は稀なので 0 件なら選択肢に出さない（既定の選択に含まれるので、選択中でも 0 件なら出さない。RPO を足して既定以外になっても同じ）。件数は他のフィルタを通った企業で数える（連動）
-  const typeOptions = COMPANY_TYPES.filter((t) => (t !== '不明' && t !== 'NW') || typeCount.get(t)).map((t) => ({ key: t, label: COMPANY_TYPE_SHORT[t], count: typeCount.get(t) ?? 0 }));
+  const typeOptions = COMPANY_TYPES.filter((k) => (k !== '不明' && k !== 'NW') || typeCount.get(k)).map((k) => ({ key: k, label: companyTypeLabel(k), count: typeCount.get(k) ?? 0 }));
+  // 契約体系（企業種別マスターの契約プラン）。導入金不明・社内・不明は 0 件なら出さない（選択中なら残す）
+  const planCount = new Map(p.plans.map((x) => [x.key, x.count]));
+  const planOptions = CONTRACT_PLANS.filter((k) => !RARE_CONTRACT_PLANS.has(k) || planCount.get(k) || p.filters.plan.includes(k)).map((k) => ({ key: k as string, label: contractPlanLabel(k), count: planCount.get(k) ?? 0 }));
+  // 担当が未設定の選択肢（キーは (未設定) のまま、表示名だけ言語に従う）
+  const ownerOptions = p.owners.map((o) => (o.key === NO_OWNER_KEY ? { key: o.key, label: trv(o.label), title: trv(o.name), count: o.count } : { key: o.key, label: o.label, title: o.name, count: o.count }));
   return (
-    <div className="sticky-bar" role="search" aria-label="絞り込み">
-      <Chip label="担当 = 自分" on={p.filters.mine} onClick={() => p.onChange({ mine: !p.filters.mine })} count={p.mineCount} disabled={p.mineCount === 0 && !p.filters.mine} title={p.mineCount === 0 ? 'ログイン中のメールが担当になっている企業がありません（設定で担当を上書きできます）' : '自分が担当の企業だけ'} icon={<Icon name="filter" size={14} />} />
-      <MultiPick label="CS 担当" ariaLabel="CS 担当" options={p.owners.map((o) => ({ key: o.key, label: o.label, title: o.name, count: o.count }))} value={p.filters.owner} onChange={(owner) => p.onChange({ owner })} />
-      <MultiPick label="企業種別" ariaLabel="企業種別" options={typeOptions} value={p.filters.type} onChange={(type) => p.onChange({ type })} isDefault={typeIsDefault} />
+    <div className="sticky-bar" role="search" aria-label={c.filter}>
+      <Chip label={c.mineOnly} on={p.filters.mine} onClick={() => p.onChange({ mine: !p.filters.mine })} count={p.mineCount} disabled={p.mineCount === 0 && !p.filters.mine} title={p.mineCount === 0 ? t.mineNone : t.mineTitle} icon={<Icon name="filter" size={14} />} />
+      <MultiPick label={c.csOwner} ariaLabel={c.csOwner} options={ownerOptions} value={p.filters.owner} onChange={(owner) => p.onChange({ owner })} />
+      <MultiPick label={c.companyType} ariaLabel={c.companyType} options={typeOptions} value={p.filters.type} onChange={(type) => p.onChange({ type })} isDefault={typeIsDefault} />
+      <MultiPick label={c.contractPlan} ariaLabel={c.contractPlan} options={planOptions} value={p.filters.plan} onChange={(plan) => p.onChange({ plan })} />
       <div className="field">
-        <label htmlFor="f-ending">契約終了</label>
+        <label htmlFor="f-ending">{t.ending}</label>
         <select id="f-ending" className="ctl" value={p.filters.ending ?? ''} onChange={(e) => p.onChange({ ending: (e.target.value || null) as EndingFilter | null })}>
-          <option value="">すべて</option>
+          <option value="">{c.all}</option>
           {ENDING_OPTIONS.map((k) => (
             <option key={k} value={k}>
-              {ENDING_LABEL[k]}
+              {endingLabel(k)}
             </option>
           ))}
         </select>
       </div>
       <div className="field">
-        <label htmlFor="f-jobs">求人掲載</label>
+        <label htmlFor="f-jobs">{t.jobs}</label>
         <select id="f-jobs" className="ctl" value={p.filters.jobs ?? ''} onChange={(e) => p.onChange({ jobs: (e.target.value || null) as YesNo | null })}>
-          <option value="">すべて</option>
-          <option value="yes">{YES_NO_LABEL.yes}</option>
-          <option value="no">{YES_NO_LABEL.no}</option>
+          <option value="">{c.all}</option>
+          <option value="yes">{yesNoLabel('yes')}</option>
+          <option value="no">{yesNoLabel('no')}</option>
         </select>
       </div>
       <div className="field">
-        <label htmlFor="f-sent">スカウト送信</label>
+        <label htmlFor="f-sent">{t.sent}</label>
         <select id="f-sent" className="ctl" value={p.filters.sent ?? ''} onChange={(e) => p.onChange({ sent: (e.target.value || null) as YesNo | null })}>
-          <option value="">すべて</option>
-          <option value="yes">{YES_NO_LABEL.yes}</option>
-          <option value="no">{YES_NO_LABEL.no}</option>
+          <option value="">{c.all}</option>
+          <option value="yes">{yesNoLabel('yes')}</option>
+          <option value="no">{yesNoLabel('no')}</option>
         </select>
       </div>
-      <input id="f-q" type="search" className="ctl" placeholder="企業名で検索" aria-label="企業名で検索" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input id="f-q" type="search" className="ctl" placeholder={t.searchName} aria-label={t.searchName} value={q} onChange={(e) => setQ(e.target.value)} />
       <span className="spacer" />
       {p.activeCount > 0 ? (
         <button type="button" className="btn ghost sm" onClick={p.onClear}>
-          <Icon name="close" size={14} /> クリア（{p.activeCount}）
+          <Icon name="close" size={14} /> {c.clearN(p.activeCount)}
         </button>
       ) : null}
     </div>

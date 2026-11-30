@@ -4,9 +4,36 @@
 export const PIE_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'] as const;
 export const PIE_OTHER_COLOR = '#B8B4AB';
 
-/** 契約体系（KPI タイルの内訳と企業名の黄色ハイライト） */
-export type ContractKind = 'ad' | 'success' | 'unknown';
-export const CONTRACT_KIND_LABEL: Record<ContractKind, string> = { ad: '広告掲載', success: '成功報酬', unknown: '不明' };
+/**
+ * 契約体系（KPI タイルの内訳と企業名の黄色ハイライト）。2026-11-30〜 企業種別マスター（働くDB の契約から判定した
+ * company_effect_summary_daily_contract）の contract_type_unified が元: 広告掲載型 = ad / 採用成功報酬型 = success / 社内 = internal / 不明 = unknown
+ */
+export type ContractKind = 'ad' | 'success' | 'internal' | 'unknown';
+export const CONTRACT_KINDS = ['ad', 'success', 'internal', 'unknown'] as const;
+export const CONTRACT_KIND_LABEL: Record<ContractKind, string> = { ad: '広告掲載', success: '成功報酬', internal: '社内', unknown: '不明' };
+
+/**
+ * 契約プラン（契約体系のフィルタの選択肢）。マスターの contract_plan_unified が元:
+ * 広告掲載型 = ad / 成果報酬（導入金あり）= success_fee / 成果報酬（導入金なし）= success_nofee / 社内 = internal / 不明 = unknown。
+ * success = 採用成功報酬型だが導入金の有無が分からない（マスター・働くDB の契約に無く、プロファイルの契約種別だけある企業）
+ */
+export const CONTRACT_PLANS = ['ad', 'success_fee', 'success_nofee', 'success', 'internal', 'unknown'] as const;
+export type ContractPlan = (typeof CONTRACT_PLANS)[number];
+export const CONTRACT_PLAN_LABEL: Record<ContractPlan, string> = { ad: '広告掲載', success_fee: '成功報酬（導入金あり）', success_nofee: '成功報酬（導入金なし）', success: '成功報酬（導入金不明）', internal: '社内', unknown: '不明' };
+/** 0 件なら選択肢に出さないプラン（稀なもの） */
+export const RARE_CONTRACT_PLANS: ReadonlySet<string> = new Set(['success', 'internal', 'unknown']);
+export function contractKindOfPlan(p: ContractPlan): ContractKind {
+  return p === 'ad' ? 'ad' : p === 'internal' ? 'internal' : p === 'unknown' ? 'unknown' : 'success';
+}
+/** 契約体系の出所（cms_company_master.contract_source） */
+export const CONTRACT_SOURCE_LABEL: Record<string, string> = {
+  master: '企業種別マスター（働くDB の契約。今の契約期間の最新の掲載日）',
+  htdb_contract: '働くDB の契約（今日が契約期間内）',
+  master_past: '企業種別マスター（今の契約期間より前の最新の掲載日）',
+  da_name: '企業名が DaijobAGENT（契約なしの DA 扱い）',
+  company_profiles: 'Daijob 企業プロファイル（マスター・働くDB の契約に無い企業）',
+  none: '未設定',
+};
 
 /** NW = Network 契約（直接 で DaijobAgent を含まず、求人枠 0・掲載 0・スカウト枠 0・当月送信 0。マートで判定） */
 export const COMPANY_TYPES = ['DA', 'RPO', 'NW', '直接', '紹介', '派遣', '不明'] as const;
@@ -113,4 +140,37 @@ export const OWNER_SOURCE_LABEL: Record<string, string> = {
 };
 
 export const INDUSTRY_SOURCE_LABEL: Record<string, string> = { company_profiles: 'Daijob 企業プロファイル', sf_accounts: 'Salesforce 取引先', none: '未設定' };
+/** スカウト未利用の理由の短い表示名（ダッシュボードの凡例。番号は理由の先頭の番号） */
+export const SCOUT_UNUSED_REASON_SHORT: Record<string, string> = {
+  '1': '1. 作業時間が取れない',
+  '2': '2. スカウト対象がいない',
+  '3': '3. 今月送れる対象がいない',
+  '4': '4. 技術的な問題',
+  '5': '5. 応募で十分',
+  '6': '6. 採用済み・案件クローズ',
+  '7': '7. その他の理由',
+  '8': '8. 連絡つかず不明',
+};
+/** 理由の番号（"3. 前月以前…" → "3"）。番号が無ければ null */
+export function reasonNo(reason: string | null | undefined): string | null {
+  const m = /^\s*(\d+)\./.exec(reason ?? '');
+  return m ? m[1] : null;
+}
+
 export const PLAN_SOURCE_LABEL: Record<string, string> = { sf_contract: 'SF 契約', sf_opportunity: 'SF 成立商談', daijob: 'Daijob の契約（種別・掲載サイト・契約種別）', company_profiles: 'Daijob 契約種別', none: '未設定' };
+
+/** マートの contract_plan_unified（日本語の値）→ 契約プランのキー。値が無い / 知らない値は unknown */
+export function contractPlanKey(planUnified: string | null | undefined): ContractPlan {
+  switch ((planUnified ?? '').trim()) {
+    case '広告掲載型':
+      return 'ad';
+    case '成果報酬（導入金あり）':
+      return 'success_fee';
+    case '成果報酬（導入金なし）':
+      return 'success_nofee';
+    case '社内':
+      return 'internal';
+    default:
+      return 'unknown';
+  }
+}

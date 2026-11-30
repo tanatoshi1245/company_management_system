@@ -4,6 +4,7 @@ import { isMock } from '../env';
 import type { AppEnv, AuthMode, Ctx } from '../types';
 import { isEmailAllowed, notAllowedMessage, parseAllowList } from './allowlist';
 import { DEFAULT_SESSION_TTL_SEC, parseCookies, SESSION_COOKIE, verifyPayload, type GoogleConfig, type SessionPayload } from './google';
+import { authPlainMessage, pageLang } from './pages';
 
 /** ログインした人。verified = Google ログインで確かめた（モックの仮の利用者は false で、書き込み不可） */
 export interface Identity {
@@ -46,8 +47,10 @@ export async function authenticate(c: Ctx, next: Next): Promise<Response | void>
 
   const isApi = c.req.path.startsWith('/api/');
   const allowed = parseAllowList(c.env.ALLOWED_EMAILS, c.env.ALLOWED_EMAIL_DOMAINS);
+  // 画面のパス（/en/... は英語）へのテキスト応答だけ表示言語に合わせる。API の応答は日本語のまま（画面が code で英語にする）
+  const plain = (code: string, message: string) => authPlainMessage(pageLang(c, c.req.path), code, message);
   const deny = (status: 401 | 403 | 503, message: string, code: string) =>
-    isApi ? c.json({ error: message, code }, status) : c.text(`${status} ${status === 401 ? 'Unauthorized' : status === 403 ? 'Forbidden' : 'Service Unavailable'}: ${message}`, status);
+    isApi ? c.json({ error: message, code }, status) : c.text(`${status} ${status === 401 ? 'Unauthorized' : status === 403 ? 'Forbidden' : 'Service Unavailable'}: ${plain(code, message)}`, status);
 
   if (mode === 'google') {
     const g = googleConfig(c.env);
@@ -60,7 +63,7 @@ export async function authenticate(c: Ctx, next: Next): Promise<Response | void>
       if (isApi) return c.json({ error: 'ログインしてください', code: 'noSession', login: '/auth/login' }, 401);
       const url = new URL(c.req.url);
       if (c.req.method === 'GET' && (c.req.header('accept') ?? '').includes('text/html')) return c.redirect(`/auth/login?return=${encodeURIComponent(url.pathname + url.search)}`, 302);
-      return c.text('401 Unauthorized: ログインしてください', 401);
+      return c.text(`401 Unauthorized: ${plain('noSession', 'ログインしてください')}`, 401);
     }
     if (!isEmailAllowed(sess.email, allowed)) return deny(403, notAllowedMessage(), 'notAllowed');
     c.set('identity', { email: sess.email, sub: sess.sub, name: sess.name, verified: true });

@@ -2,18 +2,22 @@ import { useState, type MouseEvent } from 'react';
 import { useWidth } from './useWidth';
 import { ChartTooltip, type TipState } from './ChartTooltip';
 import { fmtMonthShort } from '../../../shared/calendar/periods';
+import { tc } from '../../i18n/common';
 
 export interface LineSeries {
   key: string;
   label: string;
   values: (number | null)[];
-  /** CSS 変数（--cat-1 / --cat-2） */
+  /** CSS 変数（--cat-1 / --cat-2）または色コード（#2a78d6。理由ごとの識別色など） */
   color: string;
 }
 
+/** 色の指定 → CSS の値（`--cat-1` → `var(--cat-1)`、色コードはそのまま） */
+const paint = (c: string): string => (c.startsWith('--') ? `var(${c})` : c);
+
 const PAD = { l: 44, r: 24, t: 12, b: 22 };
 
-function niceMax(v: number): number {
+export function niceMax(v: number): number {
   if (v <= 0) return 1;
   const p = 10 ** Math.floor(Math.log10(v));
   const n = v / p;
@@ -21,13 +25,20 @@ function niceMax(v: number): number {
   return m * p;
 }
 
+/** 0〜max の目盛。件数（整数）の軸で 12.5 のような端数が出ないよう、4 等分できなければ 5 等分 / 2 等分にする（max = 50 → 0, 10, …, 50） */
+export function axisTicks(max: number): number[] {
+  const parts = max < 4 || Number.isInteger(max / 4) ? 4 : Number.isInteger(max / 5) ? 5 : 2;
+  return Array.from({ length: parts + 1 }, (_, i) => (max * i) / parts);
+}
+
 /**
- * 2 本の折れ線（月次）。凡例 + ホバーのツールチップ（縦線と点）。
+ * 折れ線（既定は月次の 2 本。週別 / 日別や 3 本以上にも使う）。凡例 + ホバーのツールチップ（縦線と点）。
+ * x 軸のキー（months）は既定で月（YYYY-MM）。週・日のときは formatX / formatTip で目盛とツールチップの表示を渡す。
  * 軸は 1 本（2 本の系列を同じ目盛で描く）。閲覧と応募のように桁が違う組み合わせでも同じ軸にし、2 本の線の縦の差がそのまま件数の差になるようにする
  * （120 と 30 の差は 120 と 60 の差より広く見える。ユーザー指示 2026-11-11。それ以前の 2 軸（右軸 = 左軸 × 比率）は廃止）。
  * 各点の数値は線の上には出さず、カーソルを合わせたときのツールチップだけで見せる
  */
-export function DualLineChart({ months, series, format, ariaLabel, partialLast = false, height = 200 }: { months: string[]; series: LineSeries[]; format: (v: number) => string; ariaLabel: string; partialLast?: boolean; height?: number }) {
+export function DualLineChart({ months, series, format, ariaLabel, partialLast = false, height = 200, formatX = fmtMonthShort, formatTip = formatX }: { months: string[]; series: LineSeries[]; format: (v: number) => string; ariaLabel: string; partialLast?: boolean; height?: number; /** 目盛の表示（既定は月） */ formatX?: (key: string) => string; /** ツールチップの見出し（既定は目盛と同じ） */ formatTip?: (key: string) => string }) {
   const [ref, w] = useWidth<HTMLDivElement>(480);
   const [tip, setTip] = useState<TipState | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -52,7 +63,7 @@ export function DualLineChart({ months, series, format, ariaLabel, partialLast =
     });
     return d.trim();
   };
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * maxAll);
+  const ticks = axisTicks(maxAll);
   const step = n > 8 ? Math.ceil(n / 7) : 1;
   const onMove = (e: MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -64,10 +75,10 @@ export function DualLineChart({ months, series, format, ariaLabel, partialLast =
       y: PAD.t,
       content: (
         <div>
-          <b>{fmtMonthShort(months[i])}{partialLast && i === n - 1 ? '（途中）' : ''}</b>
+          <b>{formatTip(months[i])}{partialLast && i === n - 1 ? tc().partial : ''}</b>
           {series.map((s) => (
             <div key={s.key}>
-              <span className="dot" style={{ background: `var(${s.color})` }} /> {s.label}: <span className="num">{s.values[i] === null ? '–' : format(s.values[i] as number)}</span>
+              <span className="dot" style={{ background: paint(s.color) }} /> {s.label}: <span className="num">{s.values[i] === null ? '–' : format(s.values[i] as number)}</span>
             </div>
           ))}
         </div>
@@ -78,13 +89,20 @@ export function DualLineChart({ months, series, format, ariaLabel, partialLast =
     setHover(null);
     setTip(null);
   };
-  if (!n) return <div className="empty">データがありません</div>;
+  // データが無いときも同じ入れ物（ref）を描く。あとからデータが届いたときに幅の計測（useWidth）が効くようにするため
+  if (!n) {
+    return (
+      <div className="chart dual" ref={ref} style={{ position: 'relative' }}>
+        <div className="empty">{tc().noData}</div>
+      </div>
+    );
+  }
   return (
     <div className="chart dual" ref={ref} style={{ position: 'relative' }}>
       <div className="legend" aria-hidden="true">
         {series.map((s) => (
           <span key={s.key}>
-            <span className="sw" style={{ background: `var(${s.color})` }} /> {s.label}
+            <span className="sw" style={{ background: paint(s.color) }} /> {s.label}
           </span>
         ))}
       </div>
@@ -100,15 +118,15 @@ export function DualLineChart({ months, series, format, ariaLabel, partialLast =
         {months.map((m, i) =>
           i % step === 0 || i === n - 1 ? (
             <text key={m} x={sx(i)} y={height - 6} textAnchor="middle" className="tick">
-              {fmtMonthShort(m)}
+              {formatX(m)}
             </text>
           ) : null,
         )}
         {hover !== null ? <line x1={sx(hover)} x2={sx(hover)} y1={PAD.t} y2={PAD.t + ih} stroke="var(--rule-strong)" strokeWidth="1" /> : null}
         {series.map((s) => (
           <g key={s.key} data-series={s.key}>
-            <path d={path(s.values)} fill="none" stroke={`var(${s.color})`} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-            {hover !== null && s.values[hover] !== null ? <circle cx={sx(hover)} cy={sy(s.values[hover] as number)} r="4" fill={`var(${s.color})`} stroke="var(--surface)" strokeWidth="2" /> : null}
+            <path d={path(s.values)} fill="none" stroke={paint(s.color)} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            {hover !== null && s.values[hover] !== null ? <circle cx={sx(hover)} cy={sy(s.values[hover] as number)} r="4" fill={paint(s.color)} stroke="var(--surface)" strokeWidth="2" /> : null}
           </g>
         ))}
       </svg>

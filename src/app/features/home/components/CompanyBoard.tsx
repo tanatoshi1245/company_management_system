@@ -1,14 +1,17 @@
 import { useState, type KeyboardEvent, type MouseEvent } from 'react';
 import type { BoardMeta } from '../../../../shared/schema/board';
 import type { ScoredCompany } from '../../../../shared/metrics/score';
-import { BOARD_COLUMNS, isNoLogin, type BoardColumn, boardAccountTypes } from '../../../../shared/metrics/board';
-import { METRIC_BY_KEY } from '../../../../shared/metrics/definitions';
-import { PACE_LABEL } from '../../../../shared/metrics/pace';
-import { COMPANY_TYPE_SHORT, CONTRACT_STATE_LABEL, surname, type ContractState } from '../../../../shared/labels';
+import { BOARD_COLUMNS, boardColumnLabel, boardGroupLabel, isNoLogin, type BoardColumn, boardAccountTypes } from '../../../../shared/metrics/board';
+import { METRIC_BY_KEY, metricFormula, metricLabel } from '../../../../shared/metrics/definitions';
+import { paceLabel } from '../../../../shared/metrics/pace';
+import { CONTRACT_STATE_LABEL, surname } from '../../../../shared/labels';
+import { companyTypeLabel, contractPlanLabel, contractStateLabel } from '../../../../shared/i18n/labels';
+import { tc } from '../../../i18n/common';
 import { navigate } from '../../../router';
 import { prefetch } from '../../../lib/useResource';
 import { CompanyDetailResponseSchema } from '../../../../shared/schema/company';
 import { fmtInt, fmtMd, fmtRate } from '../../../lib/format';
+import { t as tHome } from '../locale';
 
 export const PAGE_SIZE = 200;
 
@@ -18,6 +21,7 @@ const ZERO_HIGHLIGHT = new Set(['jobs', 'views', 'apps', 'sent']);
 /** セルの主表示（実数）と副情報 */
 function cellText(col: BoardColumn, s: ScoredCompany): { value: string; secondary: string | null } {
   const c = s.c;
+  const t = tHome().board;
   switch (col.key) {
     case 'jobs':
       return { value: `${fmtInt(c.m.jobs)} / ${c.limits.job === null ? '–' : fmtInt(c.limits.job)}`, secondary: null };
@@ -34,9 +38,9 @@ function cellText(col: BoardColumn, s: ScoredCompany): { value: string; secondar
     case 'hires':
       return { value: fmtInt(c.m.hires), secondary: null };
     case 'login':
-      return { value: c.login.last ? fmtMd(c.login.last) : '記録なし', secondary: null };
+      return { value: c.login.last ? fmtMd(c.login.last) : t.noRecord, secondary: null };
     case 'daysToEnd':
-      return { value: c.contract.daysToEnd === null ? '無期限' : c.contract.daysToEnd < 0 ? (CONTRACT_STATE_LABEL[c.state as ContractState] ?? '終了') : `${fmtInt(c.contract.daysToEnd)} 日`, secondary: null };
+      return { value: c.contract.daysToEnd === null ? t.noEnd : c.contract.daysToEnd < 0 ? (c.state in CONTRACT_STATE_LABEL ? contractStateLabel(c.state) : t.ended) : t.days(c.contract.daysToEnd), secondary: null };
     default:
       return { value: '–', secondary: null };
   }
@@ -52,13 +56,13 @@ function isAlert(col: BoardColumn, s: ScoredCompany): boolean {
 }
 
 function titleOf(col: BoardColumn, s: ScoredCompany): string {
+  const t = tHome().board;
   const { value, secondary } = cellText(col, s);
-  const lines = [`${col.label}: ${value}${secondary ? `（${secondary}）` : ''}`];
-  if (col.key === 'sent') lines.push(`消化率 ${s.pace.util === null ? '–' : fmtRate(s.pace.util)}${s.pace.expected === null ? '' : `・期待 ${fmtInt(s.pace.expected)}`}・ペース: ${PACE_LABEL[s.pace.status]}`);
-  if (col.key === 'intReply') lines.push('その月に「興味あり」返信があったスカウト数（質問・開封のみは含まない。送信月は問わない）');
-  if (col.key === 'login') lines.push(`直近 30 日のログイン日数 ${fmtInt(s.c.login.days30)} 日。CT 画面（2026-05-15 以降）`);
-  const def = col.metric ? METRIC_BY_KEY[col.metric] : null;
-  if (def) lines.push(`参考: ${def.label} = ${def.formula}`);
+  const lines = [t.cellTitle(boardColumnLabel(col.key), value, secondary)];
+  if (col.key === 'sent') lines.push(t.sentTitle(s.pace.util === null ? '–' : fmtRate(s.pace.util), s.pace.expected === null ? null : fmtInt(s.pace.expected), paceLabel(s.pace.status)));
+  if (col.key === 'intReply') lines.push(t.intReplyTitle);
+  if (col.key === 'login') lines.push(t.loginTitle(fmtInt(s.c.login.days30)));
+  if (col.metric && METRIC_BY_KEY[col.metric]) lines.push(t.metricRefCell(metricLabel(col.metric), metricFormula(col.metric)));
   return lines.join('\n');
 }
 
@@ -72,7 +76,10 @@ interface Props {
 /** 契約中の企業 × 実績の表。種別・担当・企業名の 3 列は固定。0 件と 30 日以上ログインなしだけ赤 */
 export function CompanyBoard({ rows, meta, sort, onSort }: Props) {
   const [limit, setLimit] = useState(PAGE_SIZE);
-  /** グループ行のセル。group が空の列は 1 列ずつ（上下統合の列見出しを置く）、それ以外は同じグループ名を横にまとめる */
+  const t = tHome().board;
+  const sep = tHome().listSep;
+  const c0 = tc();
+  /** グループ行のセル。group が空の列は 1 列ずつ（上下統合の列見出しを置く）、それ以外は同じグループ名を横にまとめる。label は判定に使う値（表示は boardGroupLabel） */
   const groups: { label: string; span: number; col?: BoardColumn }[] = [];
   for (const col of BOARD_COLUMNS) {
     const last = groups[groups.length - 1];
@@ -95,42 +102,49 @@ export function CompanyBoard({ rows, meta, sort, onSort }: Props) {
   const toggleSort = (k: string, defaultDesc = true) => onSort(sortKey === k ? (sortDesc ? k : `-${k}`) : defaultDesc ? `-${k}` : k);
   const sortInd = (k: string) => (sortKey === k ? <span className="sort-ind">{sortDesc ? '▼' : '▲'}</span> : null);
   /** 実績列の見出し。merged = グループ行に置いて 2 段分（rowSpan）にする（最終ログイン・契約残） */
-  const metricTh = (col: BoardColumn, merged: boolean) => (
-    <th key={col.key} rowSpan={merged ? 2 : undefined} className={`num sortable${groupStart.has(col.key) ? ' gs' : ''}${col.key === 'login' ? ' note' : ''}${merged ? ' merged' : ''}`} scope="col" aria-sort={ariaSort(col.key)} onClick={() => toggleSort(col.key)} title={col.key === 'login' ? `${col.label}\n${loginNote}` : col.metric ? `${col.label}\n参考: ${METRIC_BY_KEY[col.metric].label}（${METRIC_BY_KEY[col.metric].formula}）` : col.label}>
-      {col.label}
-      {sortInd(col.key)}
-    </th>
-  );
+  const metricTh = (col: BoardColumn, merged: boolean) => {
+    const label = boardColumnLabel(col.key);
+    const ref = col.metric && METRIC_BY_KEY[col.metric] ? t.metricRefHead(metricLabel(col.metric), metricFormula(col.metric)) : null;
+    return (
+      <th key={col.key} rowSpan={merged ? 2 : undefined} className={`num sortable${groupStart.has(col.key) ? ' gs' : ''}${col.key === 'login' ? ' note' : ''}${merged ? ' merged' : ''}`} scope="col" aria-sort={ariaSort(col.key)} onClick={() => toggleSort(col.key)} title={col.key === 'login' ? `${label}\n${loginNote}` : ref ? `${label}\n${ref}` : label}>
+        {label}
+        {sortInd(col.key)}
+      </th>
+    );
+  };
   const ariaSort = (k: string) => (sortKey === k ? (sortDesc ? 'descending' : 'ascending') : undefined);
   const shown = rows.slice(0, limit);
-  const loginNote = `CT 画面へのログイン（GA4）。データは ${meta.loginAvailableFrom} 以降のみ。それ以前のログインは「記録なし」になる。前日分は速報値（3 日以内に確定値で置き換え）`;
+  const loginNote = t.loginNote(meta.loginAvailableFrom);
   return (
     <div className="board-wrap" id="board">
-      <table className="board" aria-label="契約企業の実績一覧">
+      <table className="board" aria-label={t.tableLabel}>
         <thead>
           <tr className="groups">
             <th className="col-type first" scope="colgroup" colSpan={3}>
-              企業（{fmtInt(rows.length)} 社）
+              {t.companies(rows.length)}
             </th>
             {groups.map((g, gi) =>
               g.col ? (
                 metricTh(g.col, true)
               ) : (
                 <th key={`${g.label}-${gi}`} colSpan={g.span} scope="colgroup">
-                  {g.label}
+                  {boardGroupLabel(g.label)}
                 </th>
               ),
             )}
           </tr>
           <tr className="metrics">
             <th className="col-type sortable" scope="col" aria-sort={ariaSort('type')} onClick={() => toggleSort('type', false)}>
-              種別{sortInd('type')}
+              {t.type}
+              {sortInd('type')}
             </th>
             <th className="col-owner sortable" scope="col" aria-sort={ariaSort('owner')} onClick={() => toggleSort('owner', false)}>
-              CS 担当{sortInd('owner')}
+              {c0.csOwner}
+              {sortInd('owner')}
             </th>
             <th className="company sortable" scope="col" aria-sort={ariaSort('name')} onClick={() => toggleSort('name', false)}>
-              企業名{sortInd('name')}
+              {t.name}
+              {sortInd('name')}
             </th>
             {BOARD_COLUMNS.filter((col) => col.group !== '').map((col) => metricTh(col, false))}
           </tr>
@@ -138,17 +152,19 @@ export function CompanyBoard({ rows, meta, sort, onSort }: Props) {
         <tbody>
           {shown.map((s) => {
             const c = s.c;
+            // アカウント種別（値は日本語のまま。表示名だけ言語に従う）
+            const accounts = boardAccountTypes(c);
             return (
-              <tr key={c.id} tabIndex={0} onClick={(e) => onRowClick(e, c.id)} onKeyDown={(e) => onRowKey(e, c.id)} onMouseEnter={() => prefetch(`/api/companies/${c.id}?month=${meta.month}`, CompanyDetailResponseSchema)} aria-label={`${c.name} の詳細を開く`}>
-                <td className="col-type" title={boardAccountTypes(c).length > 1 ? `企業種別: ${COMPANY_TYPE_SHORT[c.type] ?? c.type}。アカウント ${boardAccountTypes(c).length}（${boardAccountTypes(c).join('・')}）` : `企業種別: ${COMPANY_TYPE_SHORT[c.type] ?? c.type}`}>
-                  <span className="badge neutral">{COMPANY_TYPE_SHORT[c.type] ?? c.type}</span>
-                  {boardAccountTypes(c).length > 1 ? <span className="acct-more">+{boardAccountTypes(c).filter((t) => t !== c.type).join('・')}</span> : null}
+              <tr key={c.id} tabIndex={0} onClick={(e) => onRowClick(e, c.id)} onKeyDown={(e) => onRowKey(e, c.id)} onMouseEnter={() => prefetch(`/api/companies/${c.id}?month=${meta.month}`, CompanyDetailResponseSchema)} aria-label={t.openDetail(c.name)}>
+                <td className="col-type" title={t.typeTitle(companyTypeLabel(c.type), accounts.map(companyTypeLabel))}>
+                  <span className="badge neutral">{companyTypeLabel(c.type)}</span>
+                  {accounts.length > 1 ? <span className="acct-more">+{accounts.filter((a) => a !== c.type).map(companyTypeLabel).join(sep)}</span> : null}
                 </td>
-                <td className={`col-owner ${c.isMine ? 'mine' : ''} ${c.owner.name ? '' : 'none'}`} title={c.owner.name ? `担当: ${c.owner.name}${c.owner.src === 'override' ? '（画面で上書き）' : ''}` : '担当未設定'}>
-                  {surname(c.owner.name) ?? '未設定'}
+                <td className={`col-owner ${c.isMine ? 'mine' : ''} ${c.owner.name ? '' : 'none'}`} title={c.owner.name ? t.ownerTitle(c.owner.name, c.owner.src === 'override') : t.ownerNone}>
+                  {surname(c.owner.name) ?? c0.notSet}
                 </td>
                 <td className={`company${c.contractKind === 'ad' ? ' ad' : ''}`}>
-                  <span className="nm" title={c.contractKind === 'ad' ? `${c.name}（広告掲載型）` : c.name}>
+                  <span className="nm" title={t.nameTitle(c.name, contractPlanLabel(c.contractPlan))}>
                     {c.name}
                   </span>
                 </td>
@@ -173,7 +189,7 @@ export function CompanyBoard({ rows, meta, sort, onSort }: Props) {
       {rows.length > limit ? (
         <div className="more-row">
           <button type="button" className="btn" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
-            さらに表示（残り {fmtInt(rows.length - limit)} 社）
+            {t.showMore(rows.length - limit)}
           </button>
         </div>
       ) : null}

@@ -9,12 +9,12 @@ import { nowIso } from '../d1/db';
 import { ScoutUnusedRepo, scoutUnusedToEntry } from '../d1/scoutUnusedRepo';
 import { AuditRepo } from '../d1/auditRepo';
 import { CompanyIdSchema, MonthSchema } from '../../shared/schema/common';
-import { ScoutUnusedInputSchema, type ScoutUnusedMonthResponse, type ScoutUnusedSaveResponse, type ScoutUnusedSyncResponse } from '../../shared/schema/scoutUnused';
+import { ScoutUnusedInputSchema, type ScoutUnusedMonthResponse, type ScoutUnusedSaveResponse, type ScoutUnusedStatsResponse, type ScoutUnusedSyncResponse } from '../../shared/schema/scoutUnused';
 import { lastNMonths, monthOf } from '../../shared/calendar/periods';
 import { getRefreshMeta } from '../services/refreshMeta';
 import { MONTHS_IN_MART } from '../services/boardService';
 import { parseScoutUnused } from '../services/companyService';
-import { syncOne } from '../services/scoutUnusedService';
+import { loadScoutUnusedStats, syncOne } from '../services/scoutUnusedService';
 import { companyMasterByIdQuery } from '../sql/companyDetail';
 import { scoutUnusedByMonthQuery } from '../sql/scoutUnused';
 import { actorOf, clientOf, requireDb } from '../services/writeContext';
@@ -52,6 +52,14 @@ scoutUnusedRoutes.get('/scout-unused', async (c) => {
       return hit ? [{ companyId: String(r.company_id), reason: hit.reason, remarks: hit.remarks }] : [];
     }),
   };
+  return c.json(body, 200, { 'cache-control': 'private, no-store' });
+});
+
+/** ダッシュボード用の集計（月 × 理由 × CS 担当 × 企業種別 × 契約プラン の企業数。2024-05 以降）。マート + D1 の最新の登録 */
+scoutUnusedRoutes.get('/scout-unused/stats', async (c) => {
+  const client = clientOf(c);
+  const db = c.env.CMS_DB ? requireDb(c) : null;
+  const body: ScoutUnusedStatsResponse = await loadScoutUnusedStats(client, db);
   return c.json(body, 200, { 'cache-control': 'private, no-store' });
 });
 

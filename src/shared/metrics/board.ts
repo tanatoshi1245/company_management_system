@@ -1,6 +1,7 @@
 import type { BoardCompany, BoardMeta } from '../schema/board';
 import type { ScoredCompany } from './score';
 import { COMPANY_TYPES } from '../labels';
+import { getLang } from '../i18n/lang';
 
 /** プロファイルの種別（アカウント種別として使う値）。DA / RPO / NW / 不明 は企業単位の判定で、アカウント種別では絞らない */
 export const PROFILE_ACCOUNT_TYPES: readonly string[] = ['直接', '紹介', '派遣'];
@@ -24,6 +25,9 @@ export function boardAccountTypes(c: Pick<BoardCompany, 'type' | 'accountTypes'>
 export const ENDING_OPTIONS = ['30', '60', 'over90'] as const;
 export type EndingFilter = (typeof ENDING_OPTIONS)[number];
 export const ENDING_LABEL: Record<EndingFilter, string> = { '30': '30 日以内', '60': '60 日以内', over90: '90 日以上先' };
+const ENDING_LABEL_EN: Record<EndingFilter, string> = { '30': 'Within 30 days', '60': 'Within 60 days', over90: '90+ days away' };
+/** 契約終了の選択肢の表示名（表示言語に従う。画面ではこちらを使う） */
+export const endingLabel = (k: EndingFilter): string => (getLang() === 'en' ? ENDING_LABEL_EN[k] : ENDING_LABEL[k]);
 export function matchesEnding(daysToEnd: number | null, f: EndingFilter): boolean {
   if (f === 'over90') return daysToEnd === null || daysToEnd > 90;
   return daysToEnd !== null && daysToEnd >= 0 && daysToEnd <= Number(f);
@@ -32,12 +36,17 @@ export function matchesEnding(daysToEnd: number | null, f: EndingFilter): boolea
 /** 有無の絞り込み（求人掲載・スカウト送信）: あり（> 0）/ なし（= 0） */
 export type YesNo = 'yes' | 'no';
 export const YES_NO_LABEL: Record<YesNo, string> = { yes: 'あり', no: 'なし' };
+const YES_NO_LABEL_EN: Record<YesNo, string> = { yes: 'Yes', no: 'No' };
+/** あり / なし の表示名（表示言語に従う） */
+export const yesNoLabel = (k: YesNo): string => (getLang() === 'en' ? YES_NO_LABEL_EN[k] : YES_NO_LABEL[k]);
 
 export interface BoardFilters {
   mine: boolean;
   /** CS 担当（ownerKey の配列。空 = すべて） */
   owner: string[];
   type: string[];
+  /** 契約体系（契約プランのキー: ad / success_fee / success_nofee / success / internal / unknown。空 = すべて）。2026-11-30〜 */
+  plan: string[];
   ending: EndingFilter | null;
   /** 求人掲載の有無（当月の掲載求人数 > 0 / = 0） */
   jobs: YesNo | null;
@@ -46,7 +55,7 @@ export interface BoardFilters {
   q: string;
 }
 
-export const DEFAULT_FILTERS: BoardFilters = { mine: false, owner: [], type: [...DEFAULT_TYPE_FILTER], ending: null, jobs: null, sent: null, q: '' };
+export const DEFAULT_FILTERS: BoardFilters = { mine: false, owner: [], type: [...DEFAULT_TYPE_FILTER], plan: [], ending: null, jobs: null, sent: null, q: '' };
 
 export const NO_OWNER_KEY = '(未設定)';
 /** 担当の絞り込みキー（メール優先。無ければ名前、どちらも無ければ (未設定)） */
@@ -70,11 +79,11 @@ export function normalizeQuery(s: string): string {
 }
 
 /** 各フィルタの「絞らない」値（フィルタ同士の連動で、その項目だけ外すときに使う） */
-const NEUTRAL_FILTER: BoardFilters = { mine: false, owner: [], type: [], ending: null, jobs: null, sent: null, q: '' };
+const NEUTRAL_FILTER: BoardFilters = { mine: false, owner: [], type: [], plan: [], ending: null, jobs: null, sent: null, q: '' };
 
 /**
  * フィルタ同士の連動: except の項目だけ外して絞り込む。
- * 選択肢（CS 担当・企業種別・担当 = 自分 の件数）は「その項目以外のフィルタを通った契約中の企業」から作る
+ * 選択肢（CS 担当・企業種別・契約体系・担当 = 自分 の件数）は「その項目以外のフィルタを通った契約中の企業」から作る
  * （例: 企業種別で 直接 だけを選んでいると、CS 担当の選択肢は 直接 の企業の担当だけになる）
  */
 export function filterCompaniesExcept(rows: ScoredCompany[], f: BoardFilters, meta: Pick<BoardMeta, 'isCurrentMonth'>, except: keyof BoardFilters): ScoredCompany[] {
@@ -90,6 +99,7 @@ export function filterCompanies(rows: ScoredCompany[], f: BoardFilters, meta: Pi
     if (f.owner.length && !f.owner.includes(ownerKey(c))) return false;
     // 種別はいずれかのアカウント種別（直接 + 紹介 など）が一致すれば通す。DA / RPO / NW / 不明 は企業種別だけで判定（boardAccountTypes）。空 = すべて
     if (f.type.length && !boardAccountTypes(c).some((t) => f.type.includes(t))) return false;
+    if (f.plan.length && !f.plan.includes(c.contractPlan)) return false;
     if (f.ending !== null && !matchesEnding(c.contract.daysToEnd, f.ending)) return false;
     if (f.jobs !== null && (c.m.jobs > 0) !== (f.jobs === 'yes')) return false;
     if (f.sent !== null && (c.m.sent > 0) !== (f.sent === 'yes')) return false;
@@ -118,6 +128,29 @@ export const BOARD_COLUMNS: BoardColumn[] = [
   { key: 'login', label: '最終ログイン', group: '', metric: 'login_days' },
   { key: 'daysToEnd', label: '契約残', group: '' },
 ];
+
+const BOARD_COLUMN_LABEL_JA: Record<string, string> = Object.fromEntries(BOARD_COLUMNS.map((c) => [c.key, c.label]));
+const BOARD_COLUMN_LABEL_EN: Record<string, string> = {
+  jobs: 'Jobs / quota',
+  views: 'Views',
+  apps: 'Apps',
+  sent: 'Sent / quota',
+  intReply: 'Interested',
+  inSel: 'In selection',
+  hires: 'Hires',
+  login: 'Last login',
+  daysToEnd: 'Days left',
+};
+/** 列の見出し（表示言語に従う。BOARD_COLUMNS の label は日本語のまま。画面ではこちらを使う） */
+export function boardColumnLabel(key: string): string {
+  const ja = BOARD_COLUMN_LABEL_JA[key] ?? key;
+  return getLang() === 'en' ? (BOARD_COLUMN_LABEL_EN[key] ?? ja) : ja;
+}
+const BOARD_GROUP_LABEL_EN: Record<string, string> = { 応募: 'Applications', スカウト: 'Scouts', 選考: 'Selection' };
+/** 列グループの見出し（表示言語に従う。BOARD_COLUMNS の group は日本語のまま = グループの判定に使う値） */
+export function boardGroupLabel(group: string): string {
+  return getLang() === 'en' ? (BOARD_GROUP_LABEL_EN[group] ?? group) : group;
+}
 
 /** 列キー → 並べ替えに使う生の値 */
 export const RAW_SORT: Record<string, (s: ScoredCompany) => number | null> = {
@@ -163,6 +196,7 @@ export function sortCompanies(rows: ScoredCompany[], sort: string): ScoredCompan
 
 export interface KpiTile {
   key: string;
+  /** 日本語の見出し。画面では kpiLabel(tile) を使う（表示言語に従う） */
   label: string;
   value: number | null;
   unit: 'count' | 'rate';
@@ -233,4 +267,15 @@ export function kpiStrip(rows: ScoredCompany[], meta: BoardMeta): KpiTile[] {
     { key: 'scoutUsers', label: 'スカウト利用社数（利用率）', value: using(contracted), unit: 'count', rate: usage, filter: null, tone: usage === null ? 'neutral' : usage < 0.5 ? 'bad' : usage < 0.7 ? 'warn' : 'good', split: { ad: count(ad, using), success: count(success, using), unknown } },
     { key: 'scoutUtil', label: 'スカウト消化率', value: u.util, unit: 'rate', filter: null, tone: utilRatio === null || !meta.isCurrentMonth ? 'neutral' : utilRatio < 0.8 ? 'bad' : utilRatio < 1 ? 'warn' : 'good', split: { ad: scoutUtilOf(ad).util, success: scoutUtilOf(success).util, unknown } },
   ];
+}
+
+const KPI_LABEL_EN: Record<string, string> = {
+  contracted: 'Contracted companies',
+  active: `Active companies (last login within ${NO_LOGIN_DAYS} days)`,
+  scoutUsers: 'Companies using scouts (usage rate)',
+  scoutUtil: 'Scout quota utilization',
+};
+/** KPI タイルの見出し（表示言語に従う。tile.label は日本語のまま） */
+export function kpiLabel(tile: Pick<KpiTile, 'key' | 'label'>): string {
+  return getLang() === 'en' ? (KPI_LABEL_EN[tile.key] ?? tile.label) : tile.label;
 }

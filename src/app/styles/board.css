@@ -71,6 +71,10 @@ table.board td.col-owner, table.board th.col-owner { position: sticky; left: 52p
 table.board td.col-owner.mine { color: var(--dj-navy); }
 table.board td.col-owner.none { color: var(--muted); font-weight: 400; }
 table.board td.company, table.board th.company { position: sticky; left: 140px; z-index: 2; background: var(--surface); min-width: 220px; max-width: 300px; padding: 0 10px 0 6px; text-align: left; border-right: 1px solid var(--rule); }
+/* 英語表示: 種別のバッジ（Staffing / Unknown）が入るよう 種別の列を 64px にし、固定列の位置をその分ずらす */
+:root[lang='en'] table.board td.col-type, :root[lang='en'] table.board th.col-type { width: 64px; min-width: 64px; }
+:root[lang='en'] table.board td.col-owner, :root[lang='en'] table.board th.col-owner { left: 64px; }
+:root[lang='en'] table.board td.company, :root[lang='en'] table.board th.company { left: 152px; }
 table.board thead th.col-type, table.board thead th.col-owner, table.board thead th.company { z-index: 4; }
 table.board thead tr.groups th.col-type { text-align: left; }
 table.board td.col-type .badge { padding: 0 5px; font-size: 10px; }

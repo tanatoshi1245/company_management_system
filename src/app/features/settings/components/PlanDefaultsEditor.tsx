@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { invalidate, useResource } from '../../../lib/useResource';
 import { apiSend } from '../../../lib/api';
 import { BoardResponseSchema } from '../../../../shared/schema/board';
-import { PLAN_DEFAULT_LABEL, PLAN_DEFAULT_METRICS, PlanDefaultsResponseSchema, type PlanDefaultValues } from '../../../../shared/schema/targets';
+import { planDefaultLabel, PLAN_DEFAULT_METRICS, PlanDefaultsResponseSchema, type PlanDefaultValues } from '../../../../shared/schema/targets';
 import { Button } from '../../../components/ui/Button';
 import { Help } from '../../../components/ui/Help';
+import { t as tSettings } from '../locale';
 
 type Draft = Record<string, Record<string, string>>;
 
 /** プラン別の既定目標（D1 plan_target_defaults）。行 = プラン（ボードに出ているプラン ∪ 登録済み） */
 export function PlanDefaultsEditor({ month, canEdit }: { month: string | null; canEdit: boolean }) {
+  const t = tSettings().planDefaults;
   const res = useResource('/api/settings/plan-defaults', PlanDefaultsResponseSchema, { ttlMs: 0 });
   const board = useResource(month ? `/api/board?month=${month}` : null, BoardResponseSchema, { ttlMs: 5 * 60_000 });
   const plans = useMemo(() => {
@@ -38,7 +40,7 @@ export function PlanDefaultsEditor({ month, canEdit }: { month: string | null; c
       const s = (draft[p]?.[m] ?? '').trim();
       if (s === '') continue;
       if (!/^\d+$/.test(s)) {
-        setMsg(`${p}: ${PLAN_DEFAULT_LABEL[m]} は 0 以上の整数で入力してください`);
+        setMsg(t.invalid(p, planDefaultLabel(m)));
         return;
       }
       values[m] = Number(s);
@@ -48,7 +50,7 @@ export function PlanDefaultsEditor({ month, canEdit }: { month: string | null; c
     try {
       await apiSend('PUT', '/api/settings/plan-defaults', { plan: p, values });
       invalidate('/api/settings/plan-defaults');
-      setMsg(`${p} の既定値を保存しました`);
+      setMsg(t.saved(p));
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -60,21 +62,21 @@ export function PlanDefaultsEditor({ month, canEdit }: { month: string | null; c
     <section className="card" id="plan-defaults">
       <div className="card-head">
         <h2>
-          プラン別の既定目標 <Help text="「プラン既定値で未設定を埋める」と、目標フォームの「プラン既定値を適用」に使う。空欄 = その指標は既定値なし。プラン名は Salesforce 契約のプラン名（cms_company_master.plan_name）" />
+          {t.heading} <Help text={t.help} />
         </h2>
       </div>
       {plans.length === 0 ? (
-        <div className="empty">プランがありません</div>
+        <div className="empty">{t.empty}</div>
       ) : (
         <div className="table-wrap">
-          <table className="data compact plan-defaults" aria-label="プラン別の既定目標">
+          <table className="data compact plan-defaults" aria-label={t.heading}>
             <thead>
               <tr>
-                <th>プラン</th>
-                <th className="num">企業数</th>
+                <th>{t.thPlan}</th>
+                <th className="num">{t.thCompanies}</th>
                 {PLAN_DEFAULT_METRICS.map((m) => (
                   <th key={m} className="num">
-                    {PLAN_DEFAULT_LABEL[m]}
+                    {planDefaultLabel(m)}
                   </th>
                 ))}
                 <th />
@@ -87,12 +89,12 @@ export function PlanDefaultsEditor({ month, canEdit }: { month: string | null; c
                   <td className="num muted">{count(p)}</td>
                   {PLAN_DEFAULT_METRICS.map((m) => (
                     <td key={m} className="num">
-                      <input className={`ctl num ${dirty(p) ? 'dirty' : ''}`} inputMode="numeric" aria-label={`${p} ${PLAN_DEFAULT_LABEL[m]}`} disabled={!canEdit} value={draft[p]?.[m] ?? ''} onChange={(e) => setDraft({ ...draft, [p]: { ...draft[p], [m]: e.target.value } })} />
+                      <input className={`ctl num ${dirty(p) ? 'dirty' : ''}`} inputMode="numeric" aria-label={`${p} ${planDefaultLabel(m)}`} disabled={!canEdit} value={draft[p]?.[m] ?? ''} onChange={(e) => setDraft({ ...draft, [p]: { ...draft[p], [m]: e.target.value } })} />
                     </td>
                   ))}
                   <td>
-                    <Button size="sm" variant="primary" disabled={!canEdit || !dirty(p)} loading={busy === p} onClick={() => save(p)} aria-label={`${p} を保存`}>
-                      保存
+                    <Button size="sm" variant="primary" disabled={!canEdit || !dirty(p)} loading={busy === p} onClick={() => save(p)} aria-label={t.saveAria(p)}>
+                      {t.save}
                     </Button>
                   </td>
                 </tr>

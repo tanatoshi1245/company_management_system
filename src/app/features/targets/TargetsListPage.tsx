@@ -12,12 +12,14 @@ import { Chip } from '../../components/ui/Chip';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { BoardResponseSchema } from '../../../shared/schema/board';
-import { hasAnyTarget, PlanDefaultsResponseSchema, TARGET_METRIC_LABEL, TARGET_METRICS, TargetsByMonthResponseSchema } from '../../../shared/schema/targets';
+import { hasAnyTarget, PlanDefaultsResponseSchema, targetMetricLabel, TARGET_METRICS, TargetsByMonthResponseSchema } from '../../../shared/schema/targets';
 import { fmtMonthJa, isoToJstDisplay } from '../../../shared/calendar/periods';
 import { isContracted } from '../../../shared/metrics/board';
 import { TargetProgressBar } from './components/TargetProgressBar';
 import { BulkDefaultsDialog } from './components/BulkDefaultsDialog';
 import { fmtInt } from '../../lib/format';
+import { tc } from '../../i18n/common';
+import { t as tTargets } from './locale';
 
 const UrlSchema = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).or(z.literal('')).default(''),
@@ -30,6 +32,9 @@ const UrlSchema = z.object({
 /** 目標一覧: 企業 × 当月の目標 × 達成率。企業名・実績はボード、目標の登録情報は D1 */
 export default function TargetsListPage(_props: PageProps) {
   const { meta, me } = useSession();
+  const common = tc();
+  const tt = tTargets();
+  const t = tt.list;
   const [url, setUrl] = useUrlState(UrlSchema, { month: '', mine: '0', missing: '0', q: '', sort: 'name' });
   const month = url.month || meta?.month || null;
   const board = useResource(month ? `/api/board?month=${month}` : null, BoardResponseSchema, { ttlMs: 5 * 60_000 });
@@ -62,13 +67,13 @@ export default function TargetsListPage(_props: PageProps) {
   return (
     <>
       <PageHeader
-        title="契約時の目標"
-        context={bm ? `${fmtMonthJa(bm.month)} ・ 目標あり ${fmtInt(withTarget)} / ${fmtInt(total)} 社${bm.isCurrentMonth ? ` ・ 営業日消化率 ${Math.round(rate * 100)}%` : ''}` : null}
+        title={t.title}
+        context={bm ? t.context(fmtMonthJa(bm.month), fmtInt(withTarget), fmtInt(total), bm.isCurrentMonth ? Math.round(rate * 100) : null) : null}
         actions={
           <>
             <label className="field">
-              <span>月</span>
-              <select className="ctl" value={bm?.month ?? month ?? ''} aria-label="表示する月" onChange={(e) => setUrl({ month: e.target.value === (meta?.month ?? '') ? '' : e.target.value })}>
+              <span>{common.month}</span>
+              <select className="ctl" value={bm?.month ?? month ?? ''} aria-label={t.monthAria} onChange={(e) => setUrl({ month: e.target.value === (meta?.month ?? '') ? '' : e.target.value })}>
                 {[...(bm?.months ?? [])].reverse().map((m) => (
                   <option key={m} value={m}>
                     {fmtMonthJa(m)}
@@ -76,24 +81,24 @@ export default function TargetsListPage(_props: PageProps) {
                 ))}
               </select>
             </label>
-            <Button size="sm" disabled={!me?.canEdit} title={me?.canEdit ? 'プラン既定値で、目標が無い月を埋める' : 'Google ログインで編集できます'} onClick={() => setDialog(true)}>
-              プラン既定値で未設定を埋める
+            <Button size="sm" disabled={!me?.canEdit} title={me?.canEdit ? t.bulkTitle : t.loginToEdit} onClick={() => setDialog(true)}>
+              {t.bulkButton}
             </Button>
           </>
         }
       />
       {board.error ? <Notice tone="error">{board.error.message}</Notice> : null}
-      {done !== null ? <Notice tone="info">{done} 件の目標を作成しました</Notice> : null}
+      {done !== null ? <Notice tone="info">{t.created(done)}</Notice> : null}
       <div className="filter-bar">
-        <Chip label="担当 = 自分" on={url.mine === '1'} onClick={() => setUrl({ mine: url.mine === '1' ? '0' : '1' })} count={mineIds.length} icon={<Icon name="filter" size={14} />} />
-        <Chip label="未設定のみ" on={url.missing === '1'} onClick={() => setUrl({ missing: url.missing === '1' ? '0' : '1' })} count={total - withTarget} />
-        <input className="ctl" type="search" placeholder="企業名・プランで検索" aria-label="企業名で検索" value={url.q} onChange={(e) => setUrl({ q: e.target.value })} />
+        <Chip label={common.mineOnly} on={url.mine === '1'} onClick={() => setUrl({ mine: url.mine === '1' ? '0' : '1' })} count={mineIds.length} icon={<Icon name="filter" size={14} />} />
+        <Chip label={t.missingOnly} on={url.missing === '1'} onClick={() => setUrl({ missing: url.missing === '1' ? '0' : '1' })} count={total - withTarget} />
+        <input className="ctl" type="search" placeholder={t.searchPlaceholder} aria-label={t.searchAria} value={url.q} onChange={(e) => setUrl({ q: e.target.value })} />
         <label className="field">
-          <span>並べ替え</span>
-          <select className="ctl" aria-label="並べ替え" value={url.sort} onChange={(e) => setUrl({ sort: e.target.value as 'name' | 'updated' | 'progress' })}>
-            <option value="name">企業名</option>
-            <option value="updated">更新が新しい順</option>
-            <option value="progress">達成率が低い順</option>
+          <span>{t.sort}</span>
+          <select className="ctl" aria-label={t.sort} value={url.sort} onChange={(e) => setUrl({ sort: e.target.value as 'name' | 'updated' | 'progress' })}>
+            <option value="name">{t.sortName}</option>
+            <option value="updated">{t.sortUpdated}</option>
+            <option value="progress">{t.sortProgress}</option>
           </select>
         </label>
       </div>
@@ -101,24 +106,24 @@ export default function TargetsListPage(_props: PageProps) {
         <Skeleton variant="row" rows={10} />
       ) : rows.length === 0 ? (
         <div className="empty">
-          <b>該当する企業がありません</b>
+          <b>{t.empty}</b>
         </div>
       ) : (
         <div className="table-wrap card">
-          <table className="data targets" aria-label="企業別の目標">
+          <table className="data targets" aria-label={t.tableAria}>
             <thead>
               <tr>
-                <th>企業</th>
-                <th>プラン</th>
-                <th>担当</th>
+                <th>{t.thCompany}</th>
+                <th>{t.thPlan}</th>
+                <th>{t.thOwner}</th>
                 {TARGET_METRICS.map((k) => (
                   <th key={k} className="num">
-                    {TARGET_METRIC_LABEL[k]}
+                    {targetMetricLabel(k)}
                   </th>
                 ))}
-                <th>スカウト送信の達成率</th>
-                <th>応募の達成率</th>
-                <th>最終更新</th>
+                <th>{t.thScoutProgress}</th>
+                <th>{t.thAppsProgress}</th>
+                <th>{t.thUpdated}</th>
               </tr>
             </thead>
             <tbody>
@@ -130,19 +135,19 @@ export default function TargetsListPage(_props: PageProps) {
                     </Link>
                   </td>
                   <td className="small">{c.plan ?? '–'}</td>
-                  <td className="small">{c.owner.name ?? <span className="muted">未設定</span>}</td>
+                  <td className="small">{c.owner.name ?? <span className="muted">{common.notSet}</span>}</td>
                   {TARGET_METRICS.map((k) => (
                     <td key={k} className="num">
                       {c.targets?.[k] === null || c.targets?.[k] === undefined ? <span className="muted">–</span> : fmtInt(c.targets[k])}
                     </td>
                   ))}
                   <td>
-                    <TargetProgressBar actual={c.m.sent} target={c.targets?.scout_sent} rate={rate} label="スカウト送信" />
+                    <TargetProgressBar actual={c.m.sent} target={c.targets?.scout_sent} rate={rate} label={targetMetricLabel('scout_sent')} />
                   </td>
                   <td>
-                    <TargetProgressBar actual={c.m.apps} target={c.targets?.applications} rate={rate} label="応募" />
+                    <TargetProgressBar actual={c.m.apps} target={c.targets?.applications} rate={rate} label={targetMetricLabel('applications')} />
                   </td>
-                  <td className="small muted">{rec ? `${rec.updatedBy.split('@')[0]} ・ ${isoToJstDisplay(rec.updatedAt)}` : ''}</td>
+                  <td className="small muted">{rec ? `${rec.updatedBy.split('@')[0]}${tt.sep}${isoToJstDisplay(rec.updatedAt)}` : ''}</td>
                 </tr>
               ))}
             </tbody>

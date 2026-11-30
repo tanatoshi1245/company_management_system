@@ -17,6 +17,11 @@
 .rail-nav a[aria-current='page'] { background: var(--accent-soft); color: var(--heading); border-left-color: var(--dj-gold); }
 .rail-nav a .icon { color: var(--muted); }
 .rail-nav a[aria-current='page'] .icon { color: var(--heading); }
+.rail-lang { display: inline-flex; align-self: flex-start; border: 1px solid var(--rule-strong); border-radius: var(--radius); overflow: hidden; font-size: var(--fs-11); font-weight: 600; }
+.rail-lang a { padding: 3px 10px; color: var(--ink-soft); text-decoration: none; background: var(--surface); }
+.rail-lang a + a { border-left: 1px solid var(--rule-strong); }
+.rail-lang a:hover { background: var(--surface-low); }
+.rail-lang a.on { background: var(--accent-soft); color: var(--heading); }
 .rail-fresh { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-11); color: var(--muted); border-top: 1px solid var(--rule); padding-top: var(--s3); }
 .rail-fresh b { color: var(--ink-soft); font-weight: 600; }
 .rail-fresh .num { color: var(--ink); }

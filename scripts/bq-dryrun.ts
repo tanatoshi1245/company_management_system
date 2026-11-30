@@ -10,7 +10,9 @@ import { companyMasterQuery } from '../src/worker/sql/companyMaster';
 import { companyMonthlyQuery } from '../src/worker/sql/companyMonthly';
 import { companyLoginQuery } from '../src/worker/sql/companyLogin';
 import { industryBenchmarkQuery } from '../src/worker/sql/industryBenchmark';
-import { applicationCohortQuery, benchSeriesQuery, companyLoginByIdQuery, companyMasterByIdQuery, companyMonthlyByIdQuery, dailyUsageQuery, memberAttributesQuery, scoutCohortQuery } from '../src/worker/sql/companyDetail';
+import { applicationCohortQuery, benchSeriesQuery, companyAccountMonthlyQuery, companyDailyQuery, companyJobDailyQuery, companyJobMonthlyQuery, companyJobsDailyQuery, companyJobsQuery, companyLoginByIdQuery, companyMasterByIdQuery, companyMonthlyByIdQuery, dailyUsageQuery, memberAttributesDailyQuery, memberAttributesQuery, scoutCohortQuery } from '../src/worker/sql/companyDetail';
+import { companyOwnersQuery, scoutUnusedByMonthQuery, scoutUnusedStatsQuery } from '../src/worker/sql/scoutUnused';
+import { martEnvOf } from '../src/shared/marts';
 import { addDays, addMonths, monthOf, todayJst } from '../src/shared/calendar/periods';
 
 const key = process.env.BQ_SA_KEY ?? (process.env.BQ_SA_KEY_FILE ? readFileSync(process.env.BQ_SA_KEY_FILE, 'utf8') : '');
@@ -18,7 +20,8 @@ if (!key) {
   console.error('BQ_SA_KEY または BQ_SA_KEY_FILE を設定してください');
   process.exit(2);
 }
-const client = new RestBqClient({ saKey: key, project: process.env.BQ_PROJECT ?? 'bq-hgt', location: process.env.BQ_LOCATION ?? 'asia-northeast1', fetchImpl: (input, init) => globalThis.fetch(input, init) });
+const client = new RestBqClient({ saKey: key, project: process.env.BQ_PROJECT ?? 'bq-hgt', location: process.env.BQ_LOCATION ?? 'asia-northeast1', fetchImpl: (input, init) => globalThis.fetch(input, init), martEnv: martEnvOf(process.env.MART_ENV) });
+console.log(`mart: ${client.martEnv === 'staging' ? 'cms_stg_*（テスト環境）' : 'cms_*（本番）'}`);
 const today = todayJst();
 const month = monthOf(today);
 const sampleId = process.env.SAMPLE_COMPANY_ID ?? '1';
@@ -36,6 +39,18 @@ const queries = [
   memberAttributesQuery(sampleId, `${addMonths(month, -2)}-01`, `${month}-01`, null),
   benchSeriesQuery('IT・通信', 'DA'),
   companyLoginByIdQuery(sampleId),
+  companyAccountMonthlyQuery(sampleId),
+  companyJobsQuery(sampleId, `${addMonths(month, -2)}-01`, `${month}-01`, null),
+  companyJobMonthlyQuery(sampleId, '1', `${addMonths(month, -2)}-01`, `${month}-01`, null),
+  // 週別 / 日別（日付版のマート）
+  companyDailyQuery(sampleId, addDays(today, -30), today, null),
+  companyJobDailyQuery(sampleId, '1', addDays(today, -30), today, null),
+  companyJobsDailyQuery(sampleId, addDays(today, -30), today, null),
+  memberAttributesDailyQuery(sampleId, addDays(today, -30), today, null),
+  // スカウト未利用（登録ページ・ダッシュボード）
+  scoutUnusedByMonthQuery(addMonths(month, -1)),
+  scoutUnusedStatsQuery(),
+  companyOwnersQuery(),
 ];
 const BUDGET = 10 * 1024 ** 2;
 let bad = 0;

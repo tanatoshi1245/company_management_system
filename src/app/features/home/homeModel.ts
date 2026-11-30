@@ -12,10 +12,12 @@ export interface HomeModel {
   /** CS 担当の一覧（key = ownerKey、label = 苗字、name = フルネーム） */
   owners: { key: string; label: string; name: string; count: number }[];
   types: { key: string; count: number }[];
+  /** 契約体系（契約プラン）ごとの件数（他のフィルタを通った契約中の企業） */
+  plans: { key: string; count: number }[];
   mineCount: number;
 }
 
-/** スコア → 絞り込み（契約中のみ）→ 並べ替え の 3 段で memo する（絞り込み・並べ替えで再取得しない）。選択肢（owners / types / mineCount）は他のフィルタと連動する */
+/** スコア → 絞り込み（契約中のみ）→ 並べ替え の 3 段で memo する（絞り込み・並べ替えで再取得しない）。選択肢（owners / types / plans / mineCount）は他のフィルタと連動する */
 export function useHomeModel(board: BoardResponse | null, filters: BoardFilters, sort: string): HomeModel | null {
   const scored = useMemo(() => {
     if (!board) return null;
@@ -30,6 +32,7 @@ export function useHomeModel(board: BoardResponse | null, filters: BoardFilters,
     const ownerRows = filterCompaniesExcept(scored, filters, board.meta, 'owner');
     const typeRows = filterCompaniesExcept(scored, filters, board.meta, 'type');
     const mineRows = filterCompaniesExcept(scored, filters, board.meta, 'mine');
+    const planRows = filterCompaniesExcept(scored, filters, board.meta, 'plan');
     const ownerInfo = (s: ScoredCompany) => ({ key: ownerKey(s.c), label: surname(s.c.owner.name) ?? s.c.owner.email ?? ownerKey(s.c), name: s.c.owner.name ?? s.c.owner.email ?? ownerKey(s.c) });
     return {
       scored,
@@ -56,6 +59,11 @@ export function useHomeModel(board: BoardResponse | null, filters: BoardFilters,
         const m = new Map<string, number>();
         for (const s of typeRows) for (const t of boardAccountTypes(s.c)) m.set(t, (m.get(t) ?? 0) + 1);
         return Array.from(m, ([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
+      })(),
+      plans: (() => {
+        const m = new Map<string, number>();
+        for (const s of planRows) m.set(s.c.contractPlan, (m.get(s.c.contractPlan) ?? 0) + 1);
+        return Array.from(m, ([key, count]) => ({ key, count }));
       })(),
       mineCount: mineRows.filter((s) => s.c.isMine).length,
     };

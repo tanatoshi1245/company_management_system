@@ -8,11 +8,14 @@ import type { HealthResponse } from '../../../shared/schema/me';
 import { OwnerOverrideList } from './components/OwnerOverrideList';
 import { PlanDefaultsEditor } from './components/PlanDefaultsEditor';
 import { CacheBumpButton } from './components/CacheBumpButton';
+import { tc } from '../../i18n/common';
+import { t as tSettings } from './locale';
 
 function Flag({ ok, label }: { ok: boolean; label: string }) {
+  const t = tSettings().settings;
   return (
     <span className={`badge ${ok ? 'good' : 'bad'}`} style={{ marginRight: 6 }}>
-      {label}: {ok ? '設定済み' : '未設定'}
+      {label}: {ok ? t.configured : t.notConfigured}
     </span>
   );
 }
@@ -21,51 +24,50 @@ function Flag({ ok, label }: { ok: boolean; label: string }) {
 export default function SettingsPage(_props: PageProps) {
   const { meta, me } = useSession();
   const health = useResource<HealthResponse>('/api/health');
+  const t = tSettings().settings;
   return (
     <>
-      <PageHeader title="設定" context="データの鮮度と、この Worker に届いている設定" />
+      <PageHeader title={t.title} context={t.context} />
       <div className="grid-2">
         <section className="card">
           <div className="card-head">
-            <h2>データの鮮度</h2>
+            <h2>{tc().rail.freshness}</h2>
           </div>
           {meta ? (
             <dl className="defs">
-              <dt>マート更新（版）</dt>
+              <dt>{t.martVersion}</dt>
               <dd>
                 <code>{meta.dataVersion}</code> {isoToJstDisplay(meta.refreshedAt) ?? ''}{' '}
-                {meta.refreshStatus === 'ok' ? <span className="badge good">成功</span> : meta.refreshStatus === 'error' ? <span className="badge bad">失敗</span> : <span className="badge neutral">記録なし</span>}
+                {meta.refreshStatus === 'ok' ? <span className="badge good">{t.statusOk}</span> : meta.refreshStatus === 'error' ? <span className="badge bad">{t.statusError}</span> : <span className="badge neutral">{t.statusUnknown}</span>}
               </dd>
-              <dt>イベントデータの最終日</dt>
+              <dt>{t.dataThrough}</dt>
               <dd>{fmtYmd(meta.dataDate)}</dd>
-              <dt>当月の営業日</dt>
+              <dt>{t.bizDaysTerm}</dt>
+              <dd>{t.bizDays(meta.bizDays.elapsed, meta.bizDays.total, Math.round(meta.bizDays.rate * 100), meta.holidaysVersion)}</dd>
+              <dt>{t.ownerSourceTerm}</dt>
               <dd>
-                {meta.bizDays.elapsed} / {meta.bizDays.total} 日経過（営業日消化率 {Math.round(meta.bizDays.rate * 100)}%）。祝日データ版 {meta.holidaysVersion}
+                <code>{meta.ownerSource}</code>
+                {t.ownerSourceNote}
               </dd>
-              <dt>CS 担当の出所</dt>
-              <dd>
-                <code>{meta.ownerSource}</code>（画面での上書きが優先）
-              </dd>
-              <dt>スカウト枠の期間</dt>
-              <dd>既定は月間枠。企業設定で契約期間に切替可</dd>
-              <dt>応答の版数</dt>
+              <dt>{t.scoutPeriodTerm}</dt>
+              <dd>{t.scoutPeriodNote}</dd>
+              <dt>{t.schemaVersion}</dt>
               <dd>{meta.dataSchemaVersion}</dd>
             </dl>
           ) : null}
         </section>
         <section className="card">
           <div className="card-head">
-            <h2>この Worker の設定</h2>
-            <span className="lead">値は表示しない（有無だけ）</span>
+            <h2>{t.workerHeading}</h2>
+            <span className="lead">{t.workerLead}</span>
           </div>
           {health.data ? (
             <div>
-              <Flag ok={health.data.googleLoginConfigured} label="Google ログイン" />
-              <Flag ok={health.data.bqKeyConfigured} label="BigQuery 鍵" />
-              <Flag ok={health.data.d1Configured} label="D1" />
+              <Flag ok={health.data.googleLoginConfigured} label={t.flagGoogle} />
+              <Flag ok={health.data.bqKeyConfigured} label={t.flagBqKey} />
+              <Flag ok={health.data.d1Configured} label={t.flagD1} />
               <p className="small muted" style={{ marginTop: 10 }}>
-                認証方式: {health.data.authMode} / 許可ドメイン: {health.data.allowedDomains.join(', ') || '（制限なし）'} / 個別許可 {health.data.allowedEmailsCount} 件
-                {health.data.mock ? ' / サンプルデータで動作中' : ''}
+                {t.authLine(health.data.authMode, health.data.allowedDomains, health.data.allowedEmailsCount, health.data.mock)}
               </p>
               <CacheBumpButton canEdit={Boolean(me?.canEdit)} />
             </div>

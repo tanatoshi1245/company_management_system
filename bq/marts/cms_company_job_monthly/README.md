@@ -32,6 +32,8 @@ status: active
 | hires_from_application | INT64 | `status = '11.採用'` の応募数 |
 | st06_interview_adjusting … st11_hired | INT64 | 応募側の現ステータス別件数（面接調整中 / 1st / 2nd / 3rd / Final / 採用。応募月で集計。企業ページ「選考状況」の求人選択時に使う。スカウト経由は含まない） |
 | publish_from / publish_to | DATE | 掲載期間（`job_publish_history` の MIN / MAX。NULL の終了があれば掲載中 = NULL。参考） |
+| job_updated_on | DATE | **求人の更新日**（2026-11-30〜）。求人キー（日英のセット）の中で最も新しい `jobs_all.recruitment_updated_at` の日付。`(direct)` は NULL。企業の一括更新で同じ日に多数の求人が並ぶことがある |
+| is_published_now | BOOL | **今日掲載中か**（2026-11-30〜）。求人キーが今日の `active_jobs` にある（`COALESCE(set_id, job_id)`）。「掲載中のみ」の絞り込みに使う。`publish_to` が NULL でも今日掲載されていなければ FALSE（2026-11-30 時点で 22,259 求人キー中 掲載中 4,317、`publish_to` NULL で掲載中でないもの 75） |
 | refreshed_at | TIMESTAMP | 更新時刻 |
 
 ## 元テーブルと整合
