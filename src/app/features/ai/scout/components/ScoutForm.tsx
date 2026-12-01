@@ -213,7 +213,7 @@ export function ScoutForm({
                               : SCOUT_TEXT.jobPickHint(jobOptions.jobs.length)
                   }
                 >
-                  <ScoutJobPicker id={`${uid}-jobpick`} options={jobOptions} selectedId={job.summary ? job.text.trim() : null} onPick={onPickJob} disabled={disabled || !companyId} />
+                  <ScoutJobPicker id={`${uid}-jobpick`} options={jobOptions} onPick={onPickJob} disabled={disabled || !companyId} />
                 </AiField>
                 <p className="ai-or small muted">{SCOUT_TEXT.jobIdOr}</p>
                 <IdLookup id={`${uid}-jobid`} label="求人 ID" hint={SCOUT_TEXT.jobIdHint} buttonLabel={SCOUT_TEXT.checkJob} field={job} disabled={disabled} disabledReason={companyId ? null : SCOUT_TEXT.jobNeedsCompany}>
@@ -250,7 +250,7 @@ export function ScoutForm({
 
           {/* 3 段目: 目的・文面の言語・業界（小さな設定を 1 行に） */}
           <fieldset className="ai-group ai-top-block">
-            <legend>{usesJob ? '業界・言語・補足' : '目的・言語・業界'}</legend>
+            <legend>目的・言語・業界</legend>
             {usesJob ? <p className="muted small ai-group-note">{SCOUT_TEXT.jobFields}</p> : null}
             <div className="ai-top-row three">
               <AiField label="目的">

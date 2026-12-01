@@ -258,7 +258,6 @@
 /* 求人名は長いので、候補は 求人名（上）・ID / 職種 / 勤務地（下）の 2 段にする */
 .ai-job-picker .ai-combo-list li[role='option'] { flex-direction: column; align-items: stretch; gap: 2px; }
 .ai-job-picker .ai-combo-list li .hint { max-width: 100%; }
-.ai-job-picked { margin: 0; color: var(--ink-soft); }
 .ai-or { margin: var(--s3) 0 var(--s1); display: flex; align-items: center; gap: 8px; }
 .ai-or::after { content: ''; flex: 1; border-top: 1px solid var(--rule); }
 .ai-target-card { display: grid; gap: var(--s2); padding: 10px 12px; border: 1px solid var(--rule); border-left: 3px solid var(--dj-navy); border-radius: var(--radius); background: var(--surface-low); font-size: var(--fs-12); min-width: 0; }
@@ -311,7 +310,7 @@
 .ai-form-top .ai-basis-card { padding: 7px 10px; }
 .ai-form-top .ai-basis-card .txt span { font-size: var(--fs-11); }
 /* 求人の行: プルダウン ｜ または ｜ 求人 ID。「または」は行の中央に置く */
-.ai-top-row.job > .ai-or { margin: 0; align-self: center; padding-top: 14px; white-space: nowrap; }
+.ai-top-row.job > .ai-or { margin: 0; align-self: start; padding-top: 28px; white-space: nowrap; }
 .ai-top-row.job > .ai-or::after { display: none; }
 .ai-top-row.job > .ai-lookup { margin-top: 0; }
 @media (max-width: 900px) { .ai-top-row.job > .ai-or { padding-top: 0; } }
@@ -334,8 +333,10 @@
 .ai-more-body .ai-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 900px) { .ai-more-body .ai-fields { grid-template-columns: minmax(0, 1fr); } }
 /* 実行の行: 右に寄せて、入力の段の締めにする */
-.ai-form-top .ai-run { justify-content: flex-end; flex-direction: row-reverse; padding-top: var(--s3); border-top: 1px solid var(--rule); }
+.ai-form-top .ai-run { flex-direction: row-reverse; justify-content: flex-start; padding-top: var(--s3); border-top: 1px solid var(--rule); }
+.ai-form-top .segmented { width: fit-content; max-width: 100%; }
 .ai-form-top .ai-run .ai-run-note { text-align: right; display: grid; gap: 2px; }
-/* 結果の段: 3 つの案のカードは全幅を使う */
-.ai-stack .ai-col-result > .ai-result-body > .card { padding-left: var(--s4); padding-right: var(--s4); }
+/* 結果の段: 3 つの案のカードは全幅を使う（左右の余白を詰めて、画面幅 1440px で 3 枚が横に並ぶ幅 = 1088px 以上を確保する） */
+.ai-stack .ai-result-body .card.ai-section { padding-left: var(--s3); padding-right: var(--s3); }
+.ai-stack .ai-result-body .ai-result-body { display: grid; gap: var(--s3); }
 

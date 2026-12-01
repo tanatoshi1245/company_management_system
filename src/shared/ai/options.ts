@@ -112,7 +112,6 @@ export const SCOUT_TEXT = {
   jobPickTruncated: (n: number) => `更新日の新しい ${n} 件までを出しています。一覧に無い求人は、求人 ID を入れてください`,
   jobPickNoneHint: '掲載が終わった求人から作るときは、下に求人 ID を入れてください',
   jobPickError: '掲載中の求人を読み込めませんでした。求人 ID を入れてください',
-  jobPicked: '選択中',
   jobIdOr: 'または、求人 ID を入れる',
   memberIdHint: '会員 ID（数字）',
   jobNeedsCompany: '先に企業を選んでください',

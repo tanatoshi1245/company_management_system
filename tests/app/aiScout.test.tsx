@@ -488,7 +488,6 @@ describe('② スカウト文面の AI 作成: 求人 ID・会員 ID から作�
     expect(field('求人 ID').value).toBe('5001');
     expect(gets(m, /scout\/jobs\//)).toEqual(['GET /api/companies/101/ai/scout/jobs/5001']);
     expect(window.location.search).toBe('?company=101&basis=job&jobId=5001');
-    expect(document.querySelector('[data-picked="5001"]')?.textContent).toContain(SCOUT_JOB_SUMMARY.title);
     // 選ぶ・確かめるだけでは AI は動かない
     expect(posts(m)).toHaveLength(0);
     await waitFor(() => expect(runButton().disabled).toBe(false));
