@@ -25,6 +25,9 @@ import {
   type ScoutTarget,
   type ScoutTuneResponse,
   type ScoutUsedState,
+  SCOUT_JOB_OPTIONS_MAX,
+  type ScoutJobListResponse,
+  type ScoutJobOption,
 } from '../../../shared/ai/scout';
 import { AiJobsRepo, type AiJobRow } from '../repo';
 import { newJobId } from '../ids';
@@ -37,7 +40,7 @@ import { getScoutInsight } from './insight';
 import { SCOUT_MODELS } from './models';
 import { ScoutRepo, type ScoutDraftRow } from './repo';
 import { scoutSample } from './sample';
-import { effectiveInput, jobSummaryOf, maskJob, memberSummaryOf, targetOf } from './target';
+import { effectiveInput, jobSummaryOf, maskJob, maskJobText, memberSummaryOf, targetOf } from './target';
 import { activateNewVersion, countsKey, runScoutTuning, statsByVersion, statsOf, TUNE_SCHEDULE_LABEL, tuneNoteOf } from './tuning';
 
 /**
@@ -120,6 +123,28 @@ export async function scoutJobSummary(d: ScoutLookupDeps, companyId: string, job
   logEvent('ai.scout.lookup', { reqId: d.requestId, actor: d.actor, target: 'job', companyId, jobId, found: Boolean(job) });
   if (!job) throw new AppError('notFound', 404, JOB_NOT_FOUND_MESSAGE);
   return jobSummaryOf(job);
+}
+
+/**
+ * GET /api/companies/:id/ai/scout/jobs … その企業の、掲載中の求人の一覧（「求人 ID から作る」のプルダウン用。Vertex AI は呼ばない）。
+ * 企業は URL からだけ受け取り、その企業の求人だけを返す。タイトルなどに入っている企業名・連絡先は、求人 1 件の確認と同じ方法で置き換える
+ */
+export async function scoutPublishedJobs(d: ScoutLookupDeps, companyId: string): Promise<ScoutJobListResponse> {
+  const brief = await companyBrief(d.client, companyId, d.ctx);
+  if (!brief) throw new AppError('notFound', 404, '企業が見つかりません');
+  let rows: ScoutJobOption[];
+  try {
+    // 1 件多く取って、上限で切ったかどうかを知らせる
+    rows = await d.ds.publishedJobs(companyId, SCOUT_JOB_OPTIONS_MAX + 1);
+  } catch (e) {
+    console.error(`[ai/scout] publishedJobs: ${e instanceof Error ? e.message.slice(0, 300) : ''}`);
+    throw new AppError('bq', 502, DATA_ERROR_MESSAGE);
+  }
+  const names = [brief.name, brief.internalName];
+  const opt = (v: string | null): string | null => (v === null ? null : maskJobText(v, names) || null);
+  const jobs = rows.slice(0, SCOUT_JOB_OPTIONS_MAX).map((j) => ({ ...j, title: maskJobText(j.title, names) || `求人 ${j.jobId}`, occupation: opt(j.occupation), location: opt(j.location) }));
+  logEvent('ai.scout.lookup', { reqId: d.requestId, actor: d.actor, target: 'jobs', companyId, count: jobs.length });
+  return { jobs, truncated: rows.length > SCOUT_JOB_OPTIONS_MAX };
 }
 
 /** GET /api/ai/scout/members/:memberId … 候補者の属性を確かめる（誰が・どの会員 ID を引いたかを、ログに残す） */

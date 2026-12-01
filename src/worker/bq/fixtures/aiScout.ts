@@ -195,6 +195,16 @@ export function mockAiScoutJob(q: BuiltQuery): Row[] {
   return [{ ...j.row, description: String(j.row.description).slice(0, chars), requirements: String(j.row.requirements).slice(0, chars) }];
 }
 
+/** ai_scout_published_jobs: その企業の、掲載中の求人（作り物。更新日の新しい順） */
+export function mockAiScoutPublishedJobs(q: BuiltQuery): Row[] {
+  const companyId = str(q, 'company_id');
+  const limit = Number(str(q, 'limit')) || 300;
+  return Object.values(JOBS)
+    .filter((j) => j.company_id === companyId && j.row.published === true)
+    .map((j) => ({ job_id: j.row.job_id, title: j.row.title, occupation: j.row.occupation, location: j.row.location, updated_on: '2026-11-10' }))
+    .slice(0, limit);
+}
+
 /** 作り物の候補者（2 人。値は選択肢（OPTIONS）と同じ形。氏名・連絡先は無い） */
 const MEMBERS: Record<string, Row> = {
   '20001': {

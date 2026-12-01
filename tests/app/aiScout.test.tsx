@@ -445,6 +445,44 @@ describe('② スカウト文面の AI 作成: 求人 ID・会員 ID から作�
     expect(m.bodies).toHaveLength(0);
   });
 
+  it('掲載中の求人をプルダウンで選ぶ: 求人名・ID・職種で絞り込める。選ぶと求人 ID の欄に入り、そのまま内容を確かめる（GET だけ。AI は動かない）→ 実行できる。掲載が終わった求人は一覧に出ない', async () => {
+    const m = mockAiApi({ create: create(SCOUT_JOB_RESULT, '作成: バイリンガル法人営業マネージャー（求人 5001）') });
+    open('?company=101');
+    pickBasis('job');
+    await ready();
+    // 企業と作り方が決まったら、掲載中の求人の一覧を 1 回だけ読む
+    await waitFor(() => expect(gets(m, /scout\/jobs$/)).toEqual(['GET /api/companies/101/ai/scout/jobs']));
+    const picker = await screen.findByRole('combobox', { name: SCOUT_TEXT.jobPickLabel });
+    await waitFor(() => expect((picker as HTMLInputElement).disabled).toBe(false));
+    expect(screen.getByText(SCOUT_TEXT.jobPickHint(1))).toBeTruthy();
+    expect(screen.getByText(SCOUT_TEXT.jobIdOr)).toBeTruthy();
+    // 求人 ID の欄もそのまま使える
+    expect(field('求人 ID').value).toBe('');
+    // 絞り込み: 合わない文字では候補なし。求人名の一部・求人 ID・職種のどれでも見つかる。掲載が終わった求人（5002）は出ない
+    type(picker, 'カスタマー');
+    expect(screen.queryAllByRole('option').filter((o) => o.textContent?.includes('カスタマーサクセス'))).toHaveLength(0);
+    for (const q of ['法人営業', '5001', '営業']) {
+      type(picker, q);
+      await waitFor(() => expect(screen.getAllByRole('option').some((o) => o.textContent?.includes(SCOUT_JOB_SUMMARY.title))).toBe(true));
+    }
+    const opt = screen.getAllByRole('option').find((o) => o.textContent?.includes(SCOUT_JOB_SUMMARY.title))!;
+    expect(opt.textContent).toContain('ID 5001');
+    fireEvent.click(opt);
+    // 選ぶと、求人 ID の欄に入って、そのまま確かめる（カードが出る）。URL にも入る
+    const cardEl = await screen.findByRole('region', { name: '求人の内容' });
+    expect(cardEl.textContent).toContain(SCOUT_JOB_SUMMARY.title);
+    expect(field('求人 ID').value).toBe('5001');
+    expect(gets(m, /scout\/jobs\//)).toEqual(['GET /api/companies/101/ai/scout/jobs/5001']);
+    expect(window.location.search).toBe('?company=101&basis=job&jobId=5001');
+    expect(document.querySelector('[data-picked="5001"]')?.textContent).toContain(SCOUT_JOB_SUMMARY.title);
+    // 選ぶ・確かめるだけでは AI は動かない
+    expect(posts(m)).toHaveLength(0);
+    await waitFor(() => expect(runButton().disabled).toBe(false));
+    fireEvent.click(runButton());
+    await waitFor(() => expect(posts(m)).toHaveLength(1));
+    expect((posts(m)[0].body as { input: Record<string, unknown> }).input).toMatchObject({ basis: 'job', jobId: '5001' });
+  });
+
   it('企業を変えると、求人の確認が消える（求人は企業に属する）。企業が無いと確かめられない', async () => {
     const m = mockAiApi();
     open('?company=101&basis=job&jobId=5001');

@@ -30,6 +30,7 @@ import { TagCombobox } from '../../common/TagCombobox';
 import { countFilters, EMPTY_SCOUT_FILTERS, type ScoutForm as ScoutFormState } from '../scoutModel';
 import { ScoutFilterFields } from './ScoutFilterFields';
 import { ScoutJobCard, ScoutMemberCard } from './ScoutTargetCards';
+import { ScoutJobPicker, type ScoutJobOptionsState } from './ScoutJobPicker';
 
 /** 目的の切り替えの文（画面では短く） */
 export const SCOUT_PURPOSE_SHORT: Record<ScoutPurpose, string> = { template: '文面の作成', review: '文面の添削' };
@@ -85,7 +86,7 @@ function IdLookup<T>({ id, label, hint, buttonLabel, field, disabled, disabledRe
 }
 
 /**
- * ② の入力（既存企業 → 何をもとに作るか → 目的 → 添削する文面 → 求人 ID / 会員 ID を確かめる → 求人の内容 → 送る相手の条件 → 実行）。
+ * ② の入力（既存企業 → 何をもとに作るか → 目的 → 添削する文面 → 求人（掲載中の求人をプルダウンで選ぶ / 求人 ID を入れる）・会員 ID を確かめる → 求人の内容 → 送る相手の条件 → 実行）。
  * **何をもとに作るかを選ぶまで、その先の入力欄と実行ボタンを出さない**（2026-11-27 ユーザー指示。選ぶ・確かめるだけでは AI は動かない）。
  */
 export function ScoutForm({
@@ -95,6 +96,8 @@ export function ScoutForm({
   bases = SCOUT_BASES,
   onBasis,
   job,
+  jobOptions,
+  onPickJob,
   member,
   companies,
   companyId,
@@ -121,6 +124,10 @@ export function ScoutForm({
   bases?: readonly ScoutBasisKind[];
   onBasis: (b: ScoutBasisKind) => void;
   job: ScoutIdField<ScoutJobSummary>;
+  /** 掲載中の求人の一覧（プルダウン。企業を選ぶと読む） */
+  jobOptions: ScoutJobOptionsState;
+  /** プルダウンで求人を選んだ（求人 ID の欄に入れて、そのまま確かめる） */
+  onPickJob: (jobId: string) => void;
   member: ScoutIdField<ScoutMemberSummary>;
   companies: AiCompanyOption[];
   companyId: string | null;
@@ -202,6 +209,29 @@ export function ScoutForm({
           {usesJob ? (
             <fieldset className="ai-group">
               <legend>もとにする求人</legend>
+              <div className="ai-fields">
+                <AiField
+                  label={SCOUT_TEXT.jobPickLabel}
+                  htmlFor={`${uid}-jobpick`}
+                  wide
+                  hint={
+                    !companyId
+                      ? undefined
+                      : jobOptions.error
+                        ? SCOUT_TEXT.jobPickError
+                        : jobOptions.loading
+                          ? SCOUT_TEXT.jobPickLoading
+                          : jobOptions.jobs.length === 0
+                            ? SCOUT_TEXT.jobPickNoneHint
+                            : jobOptions.truncated
+                              ? SCOUT_TEXT.jobPickTruncated(jobOptions.jobs.length)
+                              : SCOUT_TEXT.jobPickHint(jobOptions.jobs.length)
+                  }
+                >
+                  <ScoutJobPicker id={`${uid}-jobpick`} options={jobOptions} selectedId={job.summary ? job.text.trim() : null} onPick={onPickJob} disabled={disabled || !companyId} />
+                </AiField>
+              </div>
+              <p className="ai-or small muted">{SCOUT_TEXT.jobIdOr}</p>
               <IdLookup id={`${uid}-jobid`} label="求人 ID" hint={SCOUT_TEXT.jobIdHint} buttonLabel={SCOUT_TEXT.checkJob} field={job} disabled={disabled} disabledReason={companyId ? null : SCOUT_TEXT.jobNeedsCompany}>
                 {job.summary ? <ScoutJobCard job={job.summary} /> : null}
               </IdLookup>

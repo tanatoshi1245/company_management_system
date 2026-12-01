@@ -139,6 +139,12 @@ export function mockAiApi(opts: { config?: Partial<AiConfigResponse>; /** 会員
       m.jobs.set(j.id, next);
       return Response.json(next);
     }
+    x = url.match(/^\/api\/companies\/([^/]+)\/ai\/scout\/jobs$/);
+    if (x && method === 'GET') {
+      // 掲載中の求人の一覧（プルダウン用）: その企業の、掲載中の求人だけ
+      const list = Object.entries(m.scoutJobs).filter(([k, j]) => k.startsWith(`${x![1]}:`) && j.published);
+      return Response.json({ jobs: list.map(([, j]) => ({ jobId: j.jobId, title: j.title, occupation: j.occupation, location: j.location, updatedOn: '2026-11-10' })), truncated: false });
+    }
     x = url.match(/^\/api\/companies\/([^/]+)\/ai\/scout\/jobs\/([^/]+)$/);
     if (x && method === 'GET') return m.scoutJobs[`${x[1]}:${x[2]}`] ? Response.json(m.scoutJobs[`${x[1]}:${x[2]}`]) : nf();
     x = url.match(/^\/api\/ai\/scout\/members\/([^/]+)$/);

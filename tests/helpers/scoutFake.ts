@@ -1,5 +1,5 @@
 import type { ScoutBenchmark, ScoutDataSource, ScoutDraftExport, ScoutDraftOutcome, ScoutJobInfo, ScoutMemberInfo } from '../../src/worker/ai/scout/dataSource';
-import type { ScoutOptionsResponse } from '../../src/shared/ai/scout';
+import type { ScoutJobOption, ScoutOptionsResponse } from '../../src/shared/ai/scout';
 
 /** ② スカウトのテスト用: BigQuery のマートの代わり（bqDataSource.ts を vi.mock で差し替えて、これを返す） */
 export const sampleBenchmark = (over: Partial<ScoutBenchmark> = {}): ScoutBenchmark => ({
@@ -57,17 +57,17 @@ export const sampleMember = (over: Partial<ScoutMemberInfo> = {}): ScoutMemberIn
 });
 
 export interface FakeScoutDs extends ScoutDataSource {
-  state: { benchmark: ScoutBenchmark | null | Error; exportOk: boolean; outcomes: ScoutDraftOutcome[]; options: ScoutOptionsResponse; job: ScoutJobInfo | null; member: ScoutMemberInfo | null };
-  calls: { benchmark: unknown[]; exported: ScoutDraftExport[][]; outcomes: string[][]; options: number; job: { companyId: string; jobId: string }[]; member: string[] };
+  state: { benchmark: ScoutBenchmark | null | Error; exportOk: boolean; outcomes: ScoutDraftOutcome[]; options: ScoutOptionsResponse; job: ScoutJobInfo | null; member: ScoutMemberInfo | null; published: ScoutJobOption[] };
+  calls: { benchmark: unknown[]; exported: ScoutDraftExport[][]; outcomes: string[][]; options: number; job: { companyId: string; jobId: string }[]; member: string[]; published: { companyId: string; limit: number }[] };
   reset(): void;
 }
 
 export const fakeScoutDs: FakeScoutDs = {
-  state: { benchmark: sampleBenchmark(), exportOk: true, outcomes: [], options: sampleOptions, job: null, member: null },
-  calls: { benchmark: [], exported: [], outcomes: [], options: 0, job: [], member: [] },
+  state: { benchmark: sampleBenchmark(), exportOk: true, outcomes: [], options: sampleOptions, job: null, member: null, published: [] },
+  calls: { benchmark: [], exported: [], outcomes: [], options: 0, job: [], member: [], published: [] },
   reset() {
-    this.state = { benchmark: sampleBenchmark(), exportOk: true, outcomes: [], options: sampleOptions, job: null, member: null };
-    this.calls = { benchmark: [], exported: [], outcomes: [], options: 0, job: [], member: [] };
+    this.state = { benchmark: sampleBenchmark(), exportOk: true, outcomes: [], options: sampleOptions, job: null, member: null, published: [] };
+    this.calls = { benchmark: [], exported: [], outcomes: [], options: 0, job: [], member: [], published: [] };
   },
   async options() {
     this.calls.options++;
@@ -81,6 +81,10 @@ export const fakeScoutDs: FakeScoutDs = {
   async job(companyId, jobId) {
     this.calls.job.push({ companyId, jobId });
     return this.state.job;
+  },
+  async publishedJobs(companyId, limit) {
+    this.calls.published.push({ companyId, limit });
+    return this.state.published.slice(0, limit);
   },
   async member(memberId) {
     this.calls.member.push(memberId);

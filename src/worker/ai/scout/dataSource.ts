@@ -1,4 +1,4 @@
-import type { ScoutBasis, ScoutFilters, ScoutLang, ScoutOptionsResponse, ScoutStats } from '../../../shared/ai/scout';
+import type { ScoutBasis, ScoutFilters, ScoutJobOption, ScoutLang, ScoutOptionsResponse, ScoutStats } from '../../../shared/ai/scout';
 
 /**
  * ② スカウト: 分析に使うデータの入口（BigQuery の日次マート dwh.cms_ai_scout_*。bq/ai/）。
@@ -111,6 +111,8 @@ export interface ScoutDataSource {
   benchmark(q: ScoutBenchmarkQuery): Promise<ScoutBenchmark | null>;
   /** 求人の内容。**その企業の求人でなければ null**（ほかの企業の求人を読ませない）。無い ID も null */
   job(companyId: string, jobId: string): Promise<ScoutJobInfo | null>;
+  /** その企業の、掲載中の求人の一覧（更新日の新しい順。最大 limit 件。本文は無い）。マートが無い・権限が無いときは空 */
+  publishedJobs(companyId: string, limit: number): Promise<ScoutJobOption[]>;
   /** 候補者の属性。無い ID は null */
   member(memberId: string): Promise<ScoutMemberInfo | null>;
   /** 選ばれた案を BigQuery へ写す（MERGE）。書き込めないとき（権限なし・サンプルデータ）は false */

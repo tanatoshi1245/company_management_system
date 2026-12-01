@@ -13,7 +13,7 @@ import { industryBenchmarkQuery } from '../src/worker/sql/industryBenchmark';
 import { applicationCohortQuery, benchSeriesQuery, companyAccountMonthlyQuery, companyDailyQuery, companyJobDailyQuery, companyJobMonthlyQuery, companyJobsDailyQuery, companyJobsQuery, companyLoginByIdQuery, companyMasterByIdQuery, companyMonthlyByIdQuery, dailyUsageQuery, memberAttributesDailyQuery, memberAttributesQuery, scoutCohortQuery } from '../src/worker/sql/companyDetail';
 import { companyOwnersQuery, scoutUnusedByMonthQuery, scoutUnusedStatsQuery } from '../src/worker/sql/scoutUnused';
 import { martEnvOf } from '../src/shared/marts';
-import { aiScoutBenchmarkQuery, aiScoutDraftsMergeQuery, aiScoutJobQuery, aiScoutMemberQuery, aiScoutOptionsQuery, aiScoutOutcomesQuery } from '../src/worker/sql/aiScout';
+import { aiScoutBenchmarkQuery, aiScoutDraftsMergeQuery, aiScoutJobQuery, aiScoutMemberQuery, aiScoutOptionsQuery, aiScoutOutcomesQuery, aiScoutPublishedJobsQuery } from '../src/worker/sql/aiScout';
 import { EMPTY_SCOUT_FILTERS } from '../src/shared/ai/scout';
 import { addDays, addMonths, monthOf, todayJst } from '../src/shared/calendar/periods';
 
@@ -59,6 +59,8 @@ const queries = [
   aiScoutOutcomesQuery(['dryrun0001']),
   // 求人 ID・会員 ID からの作成（1 行を引く。推定は表全体 = クラスタリング前の量で、実行は数 MB）
   aiScoutJobQuery(sampleId, '1'),
+  // 掲載中の求人の一覧（プルダウン用。本文は読まない）
+  aiScoutPublishedJobsQuery(sampleId, 301),
   aiScoutMemberQuery('1'),
   aiScoutDraftsMergeQuery([{ draftId: 'dryrun0001', jobId: 'dryrun', companyId: sampleId, modelId: 'a', modelVersion: 1, subject: 'dry run', body: 'dry run', chosenAt: new Date().toISOString() }]),
 ];

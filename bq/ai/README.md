@@ -57,6 +57,7 @@ status: active
 | Worker: `ai_scout_outcomes`（照合結果） | 0 MB（表が小さい） | 0.4 秒 |
 | Worker: `ai_scout_drafts_merge`（選ばれた案の書き込み。1 回 50 行まで） | 0 MB | 1.7 秒 |
 | Worker: `ai_scout_job`（求人 1 件。`company_id = @company_id AND job_id = @job_id`） | 1.6〜2.3 MB（dry run も同じ。パーティションを分ける前は 1 件でも表全体 = 93 MB） | 0.4〜0.5 秒 |
+| Worker: `ai_scout_published_jobs`（その企業の掲載中の求人の一覧。プルダウン用。本文は読まない。2026-12-01〜） | 約 8 MB（dry run 7.99 MB・実行 7.6 MB。企業 5505 で 6 件） | 上限 200 MB |
 | Worker: `ai_scout_member`（会員 1 人） | 0.3〜0.4 MB（分ける前は 189 MB） | 0.4〜0.55 秒 |
 
 初回の中身: 文面 23,400（送信 5 通以上 4,296）・送信 269,616 通（興味あり返信 21,052・採用 87・自動 47,803）・本文のメッセージが無いスカウト 9,095 通（表に入らない）・`cms_ai_scout_templates` 49.8 MB・`cms_ai_scout_sends` 48.0 MB。直近 12 か月で、送信 5 通以上の文面 3,670 のうち返信率 10% 超は 1,216。

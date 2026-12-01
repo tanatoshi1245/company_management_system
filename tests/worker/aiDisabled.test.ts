@@ -49,6 +49,7 @@ describe('AI 機能の停止スイッチ', () => {
       ['GET', '/api/ai/scout/options'],
       ['GET', '/api/ai/scout/models'],
       ['GET', '/api/ai/scout/members/20001'],
+      ['GET', '/api/companies/1001/ai/scout/jobs'],
       ['GET', '/api/companies/1001/ai/scout/jobs/1001'],
       ['GET', '/api/ai/jobs?company=1001&kind=scout'],
       ['POST', '/api/companies/1001/ai/jobs', { kind: 'scout', input: { purpose: 'template', basis: 'conditions', industry: 'IT', positionName: '営業' } }],
