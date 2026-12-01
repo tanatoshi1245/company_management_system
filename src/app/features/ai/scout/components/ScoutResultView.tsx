@@ -9,7 +9,6 @@ import { Segmented } from '../../../../components/ui/Segmented';
 import { DraftEditor } from '../../common/DraftEditor';
 import { CharCount } from '../../common/Field';
 import { chosenDraft, fmtInt, SCOUT_USED_LABEL, scoutDraftText, withScoutDraft } from '../scoutModel';
-import { ScoutAnalysis } from './ScoutAnalysis';
 
 const COMMENT_MAX = 300;
 const USAGE_OPTIONS = (['used', 'not_used', 'unknown'] satisfies ScoutUsedState[]).filter((k) => SCOUT_USED_STATES.includes(k)).map((key) => ({ key, label: SCOUT_USED_LABEL[key] }));
@@ -71,31 +70,27 @@ function DraftCard({ draft, result, selected, canEdit, canChoose, choosing, onSa
   );
 }
 
-/** ② の結果の上の段（右の列）: 注意（warnings）→ 分析結果（畳める） */
-export function ScoutResultTop({ result }: { result: ScoutResult }) {
+/** ② の結果の注意（warnings）。3 つの案の上に出す */
+export function ScoutWarnings({ result }: { result: ScoutResult }) {
+  if (!result.warnings.length) return null;
   return (
-    <>
-      {result.warnings.length ? (
-        <Notice tone="warn">
-          <b>注意</b>
-          {result.warnings.length === 1 ? (
-            `: ${result.warnings[0]}`
-          ) : (
-            <ul className="ai-list">
-              {result.warnings.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
-          )}
-        </Notice>
-      ) : null}
-      <ScoutAnalysis result={result} />
-    </>
+    <Notice tone="warn">
+      <b>注意</b>
+      {result.warnings.length === 1 ? (
+        `: ${result.warnings[0]}`
+      ) : (
+        <ul className="ai-list">
+          {result.warnings.map((w, i) => (
+            <li key={i}>{w}</li>
+          ))}
+        </ul>
+      )}
+    </Notice>
   );
 }
 
 /**
- * ② の結果の下の段（入力の列の下まで使う全幅。3 枚を横に並べても 1 枚が狭くならないように）: 3 つの案（モデルごとに 1 枚。コピー・手直し・「この案を選ぶ」）→ 「どれも使わない」とコメント → 選んだ後の「企業が使いましたか？」。
+ * ② の結果（入力の下の段。全幅。3 枚を横に並べても 1 枚が狭くならないように）: 3 つの案（モデルごとに 1 枚。コピー・手直し・「この案を選ぶ」）→ 「どれも使わない」とコメント → 選んだ後の「企業が使いましたか？」。
  * result は、元の結果に直した版を重ねたもの（readScoutResult）。onSave には、保存する形（案の件名・本文だけ差し替えたもの）を渡す。
  * 「どれも使わない」を押したことは、結果からは読めないので、この画面を開いている間だけ覚える（親が key = ジョブ ID で作り直す）。
  */

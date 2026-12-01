@@ -281,3 +281,61 @@
 .ai-target-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
 .ai-target details > summary { cursor: pointer; font-size: var(--fs-12); color: var(--ink-soft); }
 .ai-target details[open] > summary { margin-bottom: var(--s2); }
+
+/* ---- ② スカウト: 入力を上に・結果を下に（2026-12-01 ユーザー指示） ---- */
+/* 縦に 3 段: 作成条件（入力）→ 結果 → 履歴。どれも全幅 */
+.ai-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
+.ai-stack > * { min-width: 0; }
+.ai-stack .card { margin-bottom: 0; }
+.ai-stack .ai-col-result { display: grid; gap: var(--s3); }
+.ai-stack .ai-col-result > .ai-tabs { margin-bottom: 0; }
+.ai-stack .ai-result-body { display: grid; gap: var(--s3); }
+/* 入力の段: 横に並べる行。入りきらない幅では縦に積む */
+.ai-form-top { gap: var(--s3); }
+.ai-top-row { display: grid; gap: var(--s3) var(--s4); align-items: start; min-width: 0; }
+.ai-top-row.head { grid-template-columns: minmax(260px, 1fr) minmax(0, 1.6fr); }
+.ai-top-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ai-top-row.job { grid-template-columns: minmax(0, 1.5fr) auto minmax(0, 1fr); }
+.ai-top-row.review { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+@media (max-width: 900px) {
+  .ai-top-row.head, .ai-top-row.three, .ai-top-row.job, .ai-top-row.review { grid-template-columns: minmax(0, 1fr); }
+}
+.ai-top-block { padding-top: var(--s3); }
+.ai-top-block > .ai-target-card { margin-top: var(--s3); }
+/* 何をもとに作るか: 横に並べた小さめのカード */
+.ai-form-top .ai-basis-pick { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ai-form-top .ai-basis-pick > legend { padding: 0; font-size: var(--fs-11); font-weight: 700; color: var(--muted); letter-spacing: 0.04em; margin-bottom: 4px; }
+.ai-form-top .ai-basis-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; }
+.ai-form-top .ai-basis-cards[data-count='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ai-form-top .ai-basis-cards, .ai-form-top .ai-basis-cards[data-count='4'] { grid-template-columns: minmax(0, 1fr); } }
+.ai-form-top .ai-basis-card { padding: 7px 10px; }
+.ai-form-top .ai-basis-card .txt span { font-size: var(--fs-11); }
+/* 求人の行: プルダウン ｜ または ｜ 求人 ID。「または」は行の中央に置く */
+.ai-top-row.job > .ai-or { margin: 0; align-self: center; padding-top: 14px; white-space: nowrap; }
+.ai-top-row.job > .ai-or::after { display: none; }
+.ai-top-row.job > .ai-lookup { margin-top: 0; }
+@media (max-width: 900px) { .ai-top-row.job > .ai-or { padding-top: 0; } }
+/* 入力の段の求人カード（小さい形）: 項目を 1 行に並べ、本文の先頭は畳む */
+.ai-target-card.compact { padding: 8px 12px; gap: 6px; }
+.ai-target-card.compact .ai-target-kv { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ai-target-card.compact .ai-target-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ai-target-more > summary { cursor: pointer; font-size: var(--fs-11); font-weight: 700; color: var(--link); width: fit-content; }
+.ai-target-more[open] > summary { margin-bottom: 6px; }
+.ai-target-more .ai-target-head + .ai-target-head { margin-top: 6px; }
+/* 任意の設定（送る相手の条件・補足）: 畳んでおく */
+.ai-more { border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface-low); min-width: 0; }
+.ai-more > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 12px; cursor: pointer; list-style: none; }
+.ai-more > summary::-webkit-details-marker { display: none; }
+.ai-more > summary::before { content: '▸'; color: var(--muted); font-size: 11px; }
+.ai-more[open] > summary::before { content: '▾'; }
+.ai-more > summary .ttl { font-size: var(--fs-13); font-weight: 700; color: var(--heading); }
+.ai-more-body { display: grid; gap: var(--s3); padding: 0 12px 12px; }
+.ai-more-body > .ai-group { border-top: 1px solid var(--rule); }
+.ai-more-body .ai-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ai-more-body .ai-fields { grid-template-columns: minmax(0, 1fr); } }
+/* 実行の行: 右に寄せて、入力の段の締めにする */
+.ai-form-top .ai-run { justify-content: flex-end; flex-direction: row-reverse; padding-top: var(--s3); border-top: 1px solid var(--rule); }
+.ai-form-top .ai-run .ai-run-note { text-align: right; display: grid; gap: 2px; }
+/* 結果の段: 3 つの案のカードは全幅を使う */
+.ai-stack .ai-col-result > .ai-result-body > .card { padding-left: var(--s4); padding-right: var(--s4); }
+

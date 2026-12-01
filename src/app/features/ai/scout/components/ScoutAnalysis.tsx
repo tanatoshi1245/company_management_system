@@ -26,7 +26,8 @@ function Quartile({ label, unit, q }: { label: string; unit: string; q: { p25: n
  * 数値はすべて Worker が返した値（マートの集計）で、画面は計算しない。
  */
 export function ScoutAnalysis({ result }: { result: ScoutResult }) {
-  const [open, setOpen] = useState(true);
+  // 既定は畳む（2026-12-01: 結果は 3 つの案を先に見せ、分析の詳しい中身は開いたときだけ出す。要約の 1 文は常に出す）
+  const [open, setOpen] = useState(false);
   const { basis, stats, insight } = result;
   const features = [...stats.features].sort((a, b) => b.sharePct - a.sharePct).slice(0, FEATURES_SHOWN);
   const elapsed = elapsedSecLabel(result.elapsedMs);
@@ -35,7 +36,7 @@ export function ScoutAnalysis({ result }: { result: ScoutResult }) {
       <div className="card-head">
         <h2>分析結果</h2>
         <button type="button" className="btn sm ghost" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          {open ? '畳む' : '開く'}
+          {open ? '畳む' : '詳しく見る'}
         </button>
       </div>
       <p className="ai-summary">{result.summary}</p>

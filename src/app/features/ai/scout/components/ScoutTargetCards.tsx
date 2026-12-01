@@ -16,10 +16,29 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** 求人の内容（タイトル・職種・勤務地・年収・語学力・掲載中か・仕事内容と応募条件の先頭） */
-export function ScoutJobCard({ job }: { job: ScoutJobSummary }) {
+/**
+ * 求人の内容（タイトル・職種・勤務地・年収・語学力・掲載中か・仕事内容と応募条件の先頭）。
+ * compact = 入力の段で使う小さい形（項目を 1 行に並べ、仕事内容・応募条件の先頭は畳んでおく）
+ */
+export function ScoutJobCard({ job, compact = false }: { job: ScoutJobSummary; compact?: boolean }) {
+  const heads = (
+    <>
+      {job.descriptionHead ? (
+        <div className="ai-target-head">
+          <span className="lbl">仕事内容（先頭）</span>
+          <p>{job.descriptionHead}</p>
+        </div>
+      ) : null}
+      {job.requirementsHead ? (
+        <div className="ai-target-head">
+          <span className="lbl">応募条件（先頭）</span>
+          <p>{job.requirementsHead}</p>
+        </div>
+      ) : null}
+    </>
+  );
   return (
-    <section className="ai-target-card" aria-label="求人の内容" data-job={job.jobId}>
+    <section className={`ai-target-card${compact ? ' compact' : ''}`} aria-label="求人の内容" data-job={job.jobId}>
       <header>
         <b className="ttl">{job.title}</b>
         <span className="muted small num">求人 ID {job.jobId}</span>
@@ -33,18 +52,14 @@ export function ScoutJobCard({ job }: { job: ScoutJobSummary }) {
         <Row label="日本語" value={dash(job.japaneseLevel)} />
         <Row label="英語" value={dash(job.englishLevel)} />
       </dl>
-      {job.descriptionHead ? (
-        <div className="ai-target-head">
-          <span className="lbl">仕事内容（先頭）</span>
-          <p>{job.descriptionHead}</p>
-        </div>
-      ) : null}
-      {job.requirementsHead ? (
-        <div className="ai-target-head">
-          <span className="lbl">応募条件（先頭）</span>
-          <p>{job.requirementsHead}</p>
-        </div>
-      ) : null}
+      {compact && (job.descriptionHead || job.requirementsHead) ? (
+        <details className="ai-target-more">
+          <summary>仕事内容・応募条件を見る</summary>
+          {heads}
+        </details>
+      ) : (
+        heads
+      )}
     </section>
   );
 }
