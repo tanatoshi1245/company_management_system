@@ -253,6 +253,11 @@
 .ai-lookup-row { display: flex; gap: var(--s2); min-width: 0; }
 .ai-lookup-row input.ctl { flex: 1 1 120px; text-align: left; }
 .ai-lookup-row .btn { flex: none; white-space: nowrap; }
+/* 掲載中の求人を選ぶ（プルダウン）と、求人 ID の欄の間の「または」 */
+.ai-job-picker { display: grid; gap: 6px; min-width: 0; }
+.ai-job-picked { margin: 0; color: var(--ink-soft); }
+.ai-or { margin: var(--s3) 0 var(--s1); display: flex; align-items: center; gap: 8px; }
+.ai-or::after { content: ''; flex: 1; border-top: 1px solid var(--rule); }
 .ai-target-card { display: grid; gap: var(--s2); padding: 10px 12px; border: 1px solid var(--rule); border-left: 3px solid var(--dj-navy); border-radius: var(--radius); background: var(--surface-low); font-size: var(--fs-12); min-width: 0; }
 .ai-target-card > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .ai-target-card .ttl { font-size: var(--fs-13); color: var(--heading); overflow-wrap: anywhere; }

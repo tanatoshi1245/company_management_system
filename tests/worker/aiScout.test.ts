@@ -7,7 +7,7 @@ import { installFakeCache, uninstallFakeCache } from '../helpers/fakeCache';
 import { client, defaultVertex, draftJson, ENGINES, prodEnv, scoutInput, scoutReviewInput, stubVertex, vertexResponse } from '../helpers/ai';
 import { fakeScoutDs, sampleBenchmark } from '../helpers/scoutFake';
 import { AiCompaniesResponseSchema, AiConfigResponseSchema, AiCreateResponseSchema, AiJobDetailSchema } from '../../src/shared/ai/common';
-import { ScoutInputSchema, ScoutJobSummarySchema, ScoutMemberSummarySchema, ScoutModelsResponseSchema, ScoutOptionsResponseSchema, ScoutResultSchema, SCOUT_INSIGHT_TTL_DAYS, type ScoutResult } from '../../src/shared/ai/scout';
+import { ScoutInputSchema, SCOUT_JOB_OPTIONS_MAX, ScoutJobListResponseSchema, ScoutJobSummarySchema, ScoutMemberSummarySchema, ScoutModelsResponseSchema, ScoutOptionsResponseSchema, ScoutResultSchema, SCOUT_INSIGHT_TTL_DAYS, type ScoutResult } from '../../src/shared/ai/scout';
 import type { ScoutJobInfo, ScoutMemberInfo } from '../../src/worker/ai/scout/dataSource';
 import { maskJobText, memberFiltersOf } from '../../src/worker/ai/scout/target';
 import { _resetVertexAuth } from '../../src/worker/ai/vertex';
@@ -646,6 +646,39 @@ describe('② スカウト文面の AI 作成（Vertex AI・3 つのモデル）
       ]) expect((await post(input)).status, JSON.stringify(input)).toBe(400);
       // 入力の検証で落ちたものは、求人・候補者を引かない
       expect({ job: lookups.job.length, member: lookups.member.length }).toEqual(lookedUp);
+      expect(v.calls).toHaveLength(0);
+      expect(rows('SELECT id FROM ai_jobs')).toEqual([]);
+    });
+
+    it('掲載中の求人の一覧 API（プルダウン用）: その企業の求人だけ・本文なし・企業名は置き換え・上限で切る。Vertex AI を呼ばない。無い企業は 404、未ログインは 401', async () => {
+      const v = stubVertex();
+      fakeScoutDs.state.published = [
+        { jobId: '300', title: `${name} バイリンガル法人営業`, occupation: '営業', location: '東京都', updatedOn: '2026-11-20' },
+        { jobId: '200', title: 'カスタマーサクセス', occupation: null, location: null, updatedOn: null },
+      ];
+      const res = await api.get(`/api/companies/${id}/ai/scout/jobs`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      const text = await res.text();
+      const body = ScoutJobListResponseSchema.parse(JSON.parse(text));
+      expect(body.truncated).toBe(false);
+      expect(body.jobs.map((j) => j.jobId)).toEqual(['300', '200']);
+      // 企業名は置き換え済み（求人 1 件の確認と同じ）。本文の項目は無い
+      expect(text).not.toContain(name);
+      expect(body.jobs[0]).toEqual({ jobId: '300', title: '{{企業名}} バイリンガル法人営業', occupation: '営業', location: '東京都', updatedOn: '2026-11-20' });
+      expect(Object.keys(body.jobs[0]).sort()).toEqual(['jobId', 'location', 'occupation', 'title', 'updatedOn']);
+      // 企業は URL からだけ: データの入口には URL の企業 ID を渡す（1 件多く取って、切ったかを判定）
+      expect(fakeScoutDs.calls.published).toEqual([{ companyId: id, limit: SCOUT_JOB_OPTIONS_MAX + 1 }]);
+      // 上限を超えたら切って truncated
+      fakeScoutDs.state.published = Array.from({ length: SCOUT_JOB_OPTIONS_MAX + 5 }, (_, i) => ({ jobId: String(1000 + i), title: `求人 ${i}`, occupation: null, location: null, updatedOn: null }));
+      const big = ScoutJobListResponseSchema.parse(await (await api.get(`/api/companies/${id}/ai/scout/jobs`)).json());
+      expect(big.jobs).toHaveLength(SCOUT_JOB_OPTIONS_MAX);
+      expect(big.truncated).toBe(true);
+      // 無い企業は 404（データの入口を呼ばない）、未ログインは 401
+      const before = fakeScoutDs.calls.published.length;
+      expect((await api.get('/api/companies/999999999/ai/scout/jobs')).status).toBe(404);
+      expect(fakeScoutDs.calls.published).toHaveLength(before);
+      expect((await api.get(`/api/companies/${id}/ai/scout/jobs`, '')).status).toBe(401);
       expect(v.calls).toHaveLength(0);
       expect(rows('SELECT id FROM ai_jobs')).toEqual([]);
     });

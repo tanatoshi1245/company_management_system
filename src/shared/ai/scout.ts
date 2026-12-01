@@ -253,6 +253,29 @@ export const ScoutJobSummarySchema = z.object({
 });
 export type ScoutJobSummary = z.infer<typeof ScoutJobSummarySchema>;
 
+/** 掲載中の求人の選択肢に出す最大件数（更新日の新しい順。超える分は truncated = true で知らせ、求人 ID の入力で指定してもらう） */
+export const SCOUT_JOB_OPTIONS_MAX = 300;
+
+/**
+ * 掲載中の求人の選択肢 1 件（「求人 ID から作る」のプルダウン用）。GET /api/companies/:id/ai/scout/jobs。
+ * その企業の、掲載中の求人だけ。本文は返さない（選んだあと、求人 ID と同じ「確かめる」で内容を読む）。企業名は {{企業名}} に置き換え済み
+ */
+export const ScoutJobOptionSchema = z.object({
+  jobId: z.string(),
+  title: z.string(),
+  occupation: z.string().nullable(),
+  location: z.string().nullable(),
+  /** 求人の更新日（YYYY-MM-DD）。無ければ null */
+  updatedOn: z.string().nullable(),
+});
+export type ScoutJobOption = z.infer<typeof ScoutJobOptionSchema>;
+export const ScoutJobListResponseSchema = z.object({
+  jobs: z.array(ScoutJobOptionSchema),
+  /** SCOUT_JOB_OPTIONS_MAX 件を超えて切ったか */
+  truncated: z.boolean(),
+});
+export type ScoutJobListResponse = z.infer<typeof ScoutJobListResponseSchema>;
+
 /**
  * 候補者の情報（画面で確かめる用 + 結果に残す用）。GET /api/ai/scout/members/:memberId。
  * BigQuery にある属性だけ（氏名・連絡先・レジュメの本文は無い）。属性は現在のプロフィール。

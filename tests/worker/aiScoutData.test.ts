@@ -6,7 +6,7 @@ import { EMPTY_SCOUT_FILTERS, SCOUT_FILTER_KEYS, SCOUT_MIN_SENDS, SCOUT_MIN_TEMP
 import { INDUSTRY_GROUPS, industryGroupOf } from '../../src/shared/ai/industryGroups';
 import { DIGEST_BODY_CHARS, DIGEST_MAX, JOB_TEXT_CHARS } from '../../src/worker/ai/scout/dataSource';
 import { makeScoutDataSource, normalizeFilters, scopeLabelOf, scoutCacheKey, scoutDataSourceOf, toBenchmark, toJobInfo, toMemberInfo } from '../../src/worker/ai/scout/bqDataSource';
-import { aiScoutBenchmarkQuery, aiScoutDraftsMergeQuery, aiScoutJobQuery, aiScoutMemberQuery, aiScoutOptionsQuery, aiScoutOutcomesQuery, EXPORT_MAX_ROWS, OPTION_EXCLUDED, SCOUT_FEATURES } from '../../src/worker/sql/aiScout';
+import { aiScoutBenchmarkQuery, aiScoutDraftsMergeQuery, aiScoutJobQuery, aiScoutMemberQuery, aiScoutOptionsQuery, aiScoutOutcomesQuery, aiScoutPublishedJobsQuery, EXPORT_MAX_ROWS, OPTION_EXCLUDED, SCOUT_FEATURES } from '../../src/worker/sql/aiScout';
 import { fakeScoutDs, sampleJob, sampleMember } from '../helpers/scoutFake';
 import type { BqClient } from '../../src/worker/bq/client';
 import type { BuiltQuery } from '../../src/worker/bq/params';
@@ -48,7 +48,7 @@ describe('AI スカウトのマートの SQL（src/worker/sql/aiScout.ts）', ()
   it('SQL の本文を文字列連結・差し込みで組み立てていない（入力が違っても本文は同じ）', () => {
     const src = readFileSync(join(process.cwd(), 'src/worker/sql/aiScout.ts'), 'utf8');
     const sqlBlocks = Array.from(src.matchAll(/sql: `([\s\S]*?)`,\n/g)).map((m) => m[1]);
-    expect(sqlBlocks.length).toBe(6);
+    expect(sqlBlocks.length).toBe(7);
     for (const b of sqlBlocks) expect(b).not.toContain('${');
     expect(src).not.toMatch(/sql:\s*[^`\s]/);
     expect(src).not.toMatch(/\.sql\s*\+=|sql\s*\+\s*/);
@@ -56,6 +56,12 @@ describe('AI スカウトのマートの SQL（src/worker/sql/aiScout.ts）', ()
     const b = aiScoutBenchmarkQuery({ companyId: "2'; DROP TABLE x; --", industry: "B' OR 1=1 --", industryGroup: 'it', filters: filters({ residences: ["東京都') OR ('1'='1"] }), lang: 'en' });
     expect(b.sql).toBe(a.sql);
     expect(aiScoutOutcomesQuery(['x']).sql).toBe(aiScoutOutcomesQuery(["y' OR '1'='1"]).sql);
+    // 掲載中の求人の一覧: 企業で絞る（@company_id）・掲載中だけ・本文は読まない・件数は @limit
+    const pj = aiScoutPublishedJobsQuery('1', 301);
+    expect(pj.sql).toBe(aiScoutPublishedJobsQuery('2', 10).sql);
+    expect(pj.sql).toContain('WHERE company_id = @company_id AND published');
+    expect(pj.sql).not.toMatch(/description|requirements/);
+    expect(pj.params.map((x) => x.name).sort()).toEqual(['company_id', 'limit']);
     expect(aiScoutDraftsMergeQuery([draft(1)]).sql).toBe(aiScoutDraftsMergeQuery([{ ...draft(2), body: "'); DELETE FROM t; --" }]).sql);
   });
 

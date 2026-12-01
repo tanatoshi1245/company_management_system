@@ -13,7 +13,7 @@ import { SCOUT_BASES, SCOUT_PURPOSES, ScoutInputSchema, scoutBasisUsesJob, scout
 import { AiPageHeader } from '../common/AiPageHeader';
 import { AiBusy, AiJobStatus } from '../common/AiJobStatus';
 import { AiHistory } from '../common/AiHistory';
-import { fetchScoutJob, fetchScoutMember, putScoutChoice, putScoutUsage, useScoutOptions } from '../common/aiApi';
+import { fetchScoutJob, fetchScoutJobOptions, fetchScoutMember, putScoutChoice, putScoutUsage, useScoutOptions } from '../common/aiApi';
 import { aiErrorMessage, useAiWorkspace } from '../common/useAiWorkspace';
 import { useCompanyAutofill } from '../common/useCompanyAutofill';
 import { ScoutForm, SCOUT_RUN_LABEL } from './components/ScoutForm';
@@ -22,6 +22,9 @@ import { ScoutResultTop, ScoutResultView } from './components/ScoutResultView';
 import { ScoutTargetView } from './components/ScoutTargetCards';
 import { emptyScoutForm, hasBlockingPii, parseScoutId, readScoutResult, scoutBasesOf, scoutFormFromInput, scoutPii, validateScout, withLocalChoice, withLocalUsage, type ScoutForm as ScoutFormState } from './scoutModel';
 import { useScoutLookup } from './useScoutLookup';
+import type { ScoutJobOptionsState } from './components/ScoutJobPicker';
+
+const EMPTY_JOB_OPTIONS: ScoutJobOptionsState = { jobs: [], loading: false, error: null, truncated: false };
 import '../../../styles/ai.css';
 
 const TABS = ['result', 'models'] as const;
@@ -101,6 +104,25 @@ export default function ScoutPage(_props: PageProps) {
   const jobSummary = usesJob && jobState?.status === 'ok' ? jobState.data : null;
   const memberSummary = usesMember && memberState?.status === 'ok' ? memberState.data : null;
 
+  // 掲載中の求人の一覧（プルダウン用）。求人をもとに作る作り方で、企業が決まったら読む（企業ごと。読むだけ）
+  const [jobOptions, setJobOptions] = useState<{ companyId: string | null; state: ScoutJobOptionsState }>({ companyId: null, state: EMPTY_JOB_OPTIONS });
+  useEffect(() => {
+    if (!usesJob || !companyId) return;
+    const ac = new AbortController();
+    setJobOptions({ companyId, state: { ...EMPTY_JOB_OPTIONS, loading: true } });
+    fetchScoutJobOptions(companyId, ac.signal).then(
+      (r) => {
+        if (!ac.signal.aborted) setJobOptions({ companyId, state: { jobs: r.jobs, loading: false, error: null, truncated: r.truncated } });
+      },
+      (e: unknown) => {
+        if (!ac.signal.aborted) setJobOptions({ companyId, state: { ...EMPTY_JOB_OPTIONS, error: aiErrorMessage(e) } });
+      },
+    );
+    return () => ac.abort();
+  }, [usesJob, companyId]);
+  // ほかの企業の一覧を出さない（企業を変えた直後は、読み終わるまで「読み込み中」）
+  const jobOptionsNow: ScoutJobOptionsState = companyId && jobOptions.companyId === companyId ? jobOptions.state : { ...EMPTY_JOB_OPTIONS, loading: Boolean(usesJob && companyId) };
+
   // URL に ID があるとき（共有・再読み込み・履歴から開いた）は、欄に入れて、自動で確かめる
   useEffect(() => {
     if (url.jobId) setJobText(url.jobId);
@@ -130,6 +152,13 @@ export default function ScoutPage(_props: PageProps) {
     if (r.id !== jobText) setJobText(r.id);
     jobLookup.check(jobKeyOf(companyId, r.id));
     if (url.jobId !== r.id) setUrl({ jobId: r.id });
+  };
+  /** プルダウンで掲載中の求人を選んだ: 求人 ID の欄に入れて、そのまま確かめる（GET だけ。AI は動かない） */
+  const pickJob = (id: string) => {
+    if (!companyId) return;
+    setJobText(id);
+    jobLookup.check(jobKeyOf(companyId, id));
+    if (url.jobId !== id) setUrl({ jobId: id });
   };
   const checkMember = () => {
     const r = parseScoutId('member', memberText);
@@ -244,6 +273,8 @@ export default function ScoutPage(_props: PageProps) {
               bases={bases}
               onBasis={onBasis}
               job={{ text: jobText, onText: onJobText, onCheck: checkJob, loading: jobState?.status === 'loading', error: usesJob && jobState?.status === 'error' ? jobState.error : null, summary: jobSummary }}
+              jobOptions={jobOptionsNow}
+              onPickJob={pickJob}
               member={{ text: memberText, onText: onMemberText, onCheck: checkMember, loading: memberState?.status === 'loading', error: usesMember && memberState?.status === 'error' ? memberState.error : null, summary: memberSummary }}
               companies={ws.companies}
               companyId={companyId}

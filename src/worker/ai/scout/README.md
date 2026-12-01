@@ -16,7 +16,7 @@ status: active
 | ファイル | 内容 |
 |---|---|
 | `service.ts` | `createScoutJob`（検証 → 求人・候補者を引く → 分析対象 → 要点 → 3 案 → 保存）、求人・候補者の内容の確認（`scoutJobSummary`・`scoutMemberSummary`）、読み出しのフィードバック付け、選択・利用の記録、直した版、モデルの一覧、前の版へ戻す、cron の入口 |
-| `routes.ts` | `/api/ai/jobs/:jobId/scout/{choice,usage}`、`/api/ai/scout/{options,models,tune}`、`/api/ai/scout/models/:id/rollback`、内容の確認 `/api/companies/:id/ai/scout/jobs/:jobId`・`/api/ai/scout/members/:memberId` |
+| `routes.ts` | `/api/ai/jobs/:jobId/scout/{choice,usage}`、`/api/ai/scout/{options,models,tune}`、`/api/ai/scout/models/:id/rollback`、掲載中の求人の一覧 `/api/companies/:id/ai/scout/jobs`、内容の確認 `/api/companies/:id/ai/scout/jobs/:jobId`・`/api/ai/scout/members/:memberId` |
 | `target.ts` | 何をもとに作るか（求人 ID・会員 ID）の部品: 求人の文の後始末（企業名 → `{{企業名}}`）、要約（`ScoutJobSummary`・`ScoutMemberSummary`）、候補者から決める絞り込み条件、求人・候補者の値で置き換えた入力。Vertex AI は呼ばない |
 | `dataSource.ts` | 分析に使うデータの入口の型（`ScoutDataSource`。求人 = `job(companyId, jobId)`・候補者 = `member(memberId)` を含む）。実装は `bqDataSource.ts`（BigQuery のマート） |
 | `insight.ts` | 分析の要点（件名の型・構成・文章量・特徴・避けたいこと）。D1 `ai_scout_insights` で 7 日使い回す |
@@ -71,6 +71,7 @@ Vertex AI へ渡すもの: 分析の要点・主要な数値・依頼の条件�
 | Method / path | 返すもの |
 |---|---|
 | GET `/api/companies/:id/ai/scout/jobs/:jobId` | `ScoutJobSummary`（仕事内容・応募条件は先頭 200 字）。企業が無い・その企業の求人でない・ID の形が違う → 404（「この企業の求人が見つかりません」） |
+| GET `/api/companies/:id/ai/scout/jobs` | `ScoutJobListResponse`（`jobs`: 求人 ID・タイトル・職種・勤務地・更新日、`truncated`）。その企業の掲載中の求人だけ（`ds.publishedJobs`。SQL = `aiScoutPublishedJobsQuery`: `company_id = @company_id AND published`、本文は読まない）。タイトルなどの企業名・連絡先は求人 1 件の確認と同じ方法で置き換える。更新日の新しい順に最大 `SCOUT_JOB_OPTIONS_MAX`（300）件。企業が無い → 404。Vertex AI は呼ばない（2026-12-01〜） |
 | GET `/api/ai/scout/members/:memberId` | 会員 ID から作る機能が閉じている間（既定）は 403 `featureDisabled`。開いているとき: `ScoutMemberSummary`（`filters` = 上の、候補者から決める絞り込み条件）。無い → 404 |
 
 どちらも、ログ `ai.scout.lookup`（誰が・求人 ID / 会員 ID・見つかったか）を残す。作成のときに会員を引いたときも同じログを残す（`via: 'create'`）。

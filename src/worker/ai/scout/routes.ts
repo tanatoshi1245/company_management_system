@@ -10,13 +10,13 @@ import { cacheGet, cacheKey, cachePut } from '../../lib/cache';
 import { asD1, type D1Like } from '../../d1/db';
 import { actorOf, clientOf, requireDb } from '../../services/writeContext';
 import { AiJobIdSchema, type AiJobDetail } from '../../../shared/ai/common';
-import { ScoutChoiceInputSchema, ScoutJobIdSchema, ScoutMemberIdSchema, ScoutModelIdSchema, ScoutUsageInputSchema, type ScoutJobSummary, type ScoutMemberSummary, type ScoutModelsResponse, type ScoutOptionsResponse, type ScoutTuneResponse } from '../../../shared/ai/scout';
+import { ScoutChoiceInputSchema, ScoutJobIdSchema, ScoutMemberIdSchema, ScoutModelIdSchema, ScoutUsageInputSchema, type ScoutJobListResponse, type ScoutJobSummary, type ScoutMemberSummary, type ScoutModelsResponse, type ScoutOptionsResponse, type ScoutTuneResponse } from '../../../shared/ai/scout';
 import { AiJobsRepo, type AiJobRow } from '../repo';
 import { companyBrief, isAiAdmin, toDetail } from '../service';
 import { vertexConfigured } from '../vertex';
 import { AI_SCOUT_MEMBER_DISABLED_CODE, AI_SCOUT_MEMBER_DISABLED_MESSAGE, aiScoutMemberEnabled } from '../enabled';
 import { makeScoutDataSource } from './bqDataSource';
-import { AI_CONFIG_MESSAGE, rollbackScoutModel, scoutJobSummary, scoutMemberSummary, scoutModelsResponse, setScoutChoice, setScoutUsage, withScoutFeedback } from './service';
+import { AI_CONFIG_MESSAGE, rollbackScoutModel, scoutJobSummary, scoutMemberSummary, scoutModelsResponse, scoutPublishedJobs, setScoutChoice, setScoutUsage, withScoutFeedback } from './service';
 import { runScoutTuning } from './tuning';
 
 /** ② スカウトのフィードバック・条件の選択肢・求人と候補者の内容の確認・モデルの成績とチューニング（/api の下。ai/routes.ts から束ねる） */
@@ -72,6 +72,15 @@ scoutRoutes.get('/ai/scout/options', async (c) => {
   const body: ScoutOptionsResponse = await makeScoutDataSource(c.env).options();
   // マートがまだ無い（dataDate = null）ときは、キャッシュしない
   if (body.dataDate !== null) await cachePut(key, body, OPTIONS_TTL_SEC, c.executionCtx);
+  return c.json(body, 200, NO_STORE);
+});
+
+/**
+ * その企業の、掲載中の求人の一覧（「求人 ID から作る」のプルダウン用）。企業は URL からだけ。Vertex AI は呼ばない。本文は返さない
+ */
+scoutRoutes.get('/companies/:id/ai/scout/jobs', async (c) => {
+  const companyId = parseParam(c.req.param('id'), CompanyIdSchema);
+  const body: ScoutJobListResponse = await scoutPublishedJobs({ client: clientOf(c), ds: makeScoutDataSource(c.env), actor: c.get('identity')?.email ?? 'preview', requestId: c.get('requestId'), ctx: c.executionCtx }, companyId);
   return c.json(body, 200, NO_STORE);
 });
 

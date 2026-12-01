@@ -17,12 +17,14 @@ import {
   type AiKind,
 } from '../../../../shared/ai/common';
 import {
+  ScoutJobListResponseSchema,
   ScoutJobSummarySchema,
   ScoutMemberSummarySchema,
   ScoutModelsResponseSchema,
   ScoutOptionsResponseSchema,
   ScoutTuneResponseSchema,
   type ScoutChoiceInput,
+  type ScoutJobListResponse,
   type ScoutJobSummary,
   type ScoutMemberSummary,
   type ScoutModelId,
@@ -85,6 +87,9 @@ export const useScoutOptions = (): Resource<ScoutOptionsResponse> => useResource
 /** 求人の内容を確かめる（その企業の求人でなければ 404）。**AI は動かない**（読むだけ） */
 export const fetchScoutJob = (companyId: string, jobId: string, signal?: AbortSignal): Promise<ScoutJobSummary> =>
   apiGet(`/api/companies/${enc(companyId)}/ai/scout/jobs/${enc(jobId)}`, ScoutJobSummarySchema, signal);
+
+/** その企業の、掲載中の求人の一覧（「求人 ID から作る」のプルダウン用）。**AI は動かない**（読むだけ） */
+export const fetchScoutJobOptions = (companyId: string, signal?: AbortSignal): Promise<ScoutJobListResponse> => apiGet(`/api/companies/${enc(companyId)}/ai/scout/jobs`, ScoutJobListResponseSchema, signal);
 
 /** 候補者の情報を確かめる（無ければ 404。氏名・連絡先は返らない）。**AI は動かない**（読むだけ） */
 export const fetchScoutMember = (memberId: string, signal?: AbortSignal): Promise<ScoutMemberSummary> => apiGet(`/api/ai/scout/members/${enc(memberId)}`, ScoutMemberSummarySchema, signal);

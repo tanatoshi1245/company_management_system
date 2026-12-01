@@ -1,11 +1,11 @@
-import { EMPTY_SCOUT_FILTERS, hasScoutFilters, SCOUT_FILTER_KEYS, SCOUT_FILTER_LABEL, type ScoutBasis, type ScoutFilters, type ScoutLang, type ScoutOptionsResponse, type ScoutStats } from '../../../shared/ai/scout';
+import { EMPTY_SCOUT_FILTERS, hasScoutFilters, SCOUT_FILTER_KEYS, SCOUT_FILTER_LABEL, type ScoutBasis, type ScoutFilters, type ScoutJobOption, type ScoutLang, type ScoutOptionsResponse, type ScoutStats } from '../../../shared/ai/scout';
 import { industryGroupById, industryGroupOf } from '../../../shared/ai/industryGroups';
 import { startOfWeek } from '../../../shared/calendar/periods';
 import type { BqClient } from '../../bq/client';
 import type { Row } from '../../bq/parseRows';
 import type { Env } from '../../env';
 import { makeClient } from '../../services/clients';
-import { aiScoutBenchmarkQuery, aiScoutDraftsMergeQuery, aiScoutJobQuery, aiScoutMemberQuery, aiScoutOptionsQuery, aiScoutOutcomesQuery, EXPORT_MAX_ROWS, SCOUT_FEATURES } from '../../sql/aiScout';
+import { aiScoutBenchmarkQuery, aiScoutDraftsMergeQuery, aiScoutJobQuery, aiScoutMemberQuery, aiScoutOptionsQuery, aiScoutOutcomesQuery, aiScoutPublishedJobsQuery, EXPORT_MAX_ROWS, SCOUT_FEATURES } from '../../sql/aiScout';
 import { DIGEST_BODY_CHARS, DIGEST_MAX, JOB_TEXT_CHARS, type ScoutBenchmark, type ScoutBenchmarkQuery, type ScoutDataSource, type ScoutDigestTemplate, type ScoutDraftExport, type ScoutDraftOutcome, type ScoutJobInfo, type ScoutMemberInfo } from './dataSource';
 
 /**
@@ -181,6 +181,11 @@ export function toJobInfo(row: Row | undefined, jobId: string): ScoutJobInfo | n
   };
 }
 
+/** マート cms_ai_jobs の 1 行 → 掲載中の求人の選択肢（本文は無い） */
+export function toJobOption(row: Row): ScoutJobOption {
+  return { jobId: String(row.job_id), title: text(row.title) ?? '', occupation: text(row.occupation), location: text(row.location), updatedOn: isYmd(row.updated_on) ? row.updated_on : null };
+}
+
 /** マート cms_ai_member_profiles の 1 行 → 契約の型（未入力は null。値は cms_ai_scout_sends の属性と同じ）。行が無いときは null */
 export function toMemberInfo(row: Row | undefined, memberId: string): ScoutMemberInfo | null {
   if (!row || String(row.member_id ?? '') !== memberId.trim()) return null;
@@ -237,6 +242,17 @@ class BqScoutDataSource implements ScoutDataSource {
     } catch (e) {
       logError('job（マートが無い・権限が無いときは、求人なしで返す）', e);
       return null;
+    }
+  }
+
+  async publishedJobs(companyId: string, limit: number): Promise<ScoutJobOption[]> {
+    if (!isId(companyId)) return [];
+    try {
+      const res = await this.client().run(aiScoutPublishedJobsQuery(companyId, limit));
+      return res.rows.flatMap((r) => (isId(String(r.job_id ?? '')) ? [toJobOption(r)] : []));
+    } catch (e) {
+      logError('publishedJobs（マートが無い・権限が無いときは、選択肢なしで返す）', e);
+      return [];
     }
   }
 

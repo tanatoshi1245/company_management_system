@@ -136,6 +136,7 @@ bq query --use_legacy_sql=false 'SELECT * FROM `bq-hgt.dwh.cms_refresh_log` ORDE
 | Worker `ai_scout_outcomes` | cms_ai_scout_draft_outcomes | 0 MB | 50 MB | 0.4 秒 |
 | Worker `ai_scout_drafts_merge`（書き込み） | cms_ai_scout_drafts | 0 MB | 200 MB | 1.7 秒 |
 | Worker `ai_scout_job`（求人 1 件） | cms_ai_jobs | 1.6〜2.3 MB | 200 MB | 0.4〜0.5 秒 |
+| Worker `ai_scout_published_jobs`（掲載中の求人の一覧。プルダウン用） | cms_ai_jobs | 約 8 MB | 200 MB | – |
 | Worker `ai_scout_member`（会員 1 人） | cms_ai_member_profiles | 0.3〜0.4 MB | 400 MB | 0.4〜0.55 秒 |
 
 - `messages` はパーティションもクラスタリングも無く、件名と本文を読むと期間によらず毎回 約 18.4 GB。日次の 1 回だけにして、依頼ごとには読まない（以前は依頼 1 件につき 1 回 18.4 GB）

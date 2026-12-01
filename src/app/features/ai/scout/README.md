@@ -13,6 +13,7 @@ status: active
 
 上の段 = 左 入力と履歴 / 右 タブ「結果」（何をもとに作ったか・分析結果）/「モデルの成績」、下の段 = 3 つの案（入力の列の下まで使う全幅。狭い画面では縦）。
 
+- **求人の指定（2026-12-01 ユーザー指示）**: 「求人 ID から作る」では、掲載中の求人を**プルダウン（テキストの予測変換つき。`components/ScoutJobPicker.tsx` = 共通の `ComboboxCore`）で選ぶ**か、求人 ID を入れる。プルダウンは求人名・求人 ID・職種・勤務地で絞り込め、選ぶと求人 ID の欄に入ってそのまま確かめる（`ScoutPage` の `pickJob`）。一覧は企業と作り方が決まったときに 1 回読み、企業を変えたら読み直す（ほかの企業の一覧は出さない）。掲載が終わった求人は一覧に出ない（求人 ID を入れる）。
 - **何をもとに作るか（2026-11-27 ユーザー指示。使う人が最初に選ぶ）**: 既存企業の次に、作り方をカード（ラジオ）で出す（`SCOUT_BASIS_LABEL`・`SCOUT_BASIS_DESCRIPTION`）。**出すのは、既定では「条件を指定して作る」「求人 ID から作る」の 2 つだけ**。会員 ID を使う 2 つ（`member`・`jobMember`）は、`GET /api/ai/config` の `features.scoutMember` が true のときだけ出す（`scoutModel.ts` の `scoutBasesOf`。設定を読むまでは閉じている扱い。Worker の `AI_SCOUT_MEMBER`。候補者の属性を AI へ渡すので、ユーザーの確認が済むまで閉じる。2026-11-27）。**選ぶまでは、その先の入力欄と実行ボタンを出さない**（既定で選んだ状態にしない）。選ぶ・確かめるだけでは AI は動かず、実行ボタン（「この内容で文面を作る」/「この内容で添削する」）で初めて動く。目的（作成 / 添削）は、どの作り方とも組み合わせられる。
   - `conditions`（条件を指定）: 下の「入力」のとおり。
   - `job`（求人 ID）: 求人 ID →「求人を確かめる」→ 求人のカード（タイトル・職種・勤務地・年収・語学力・掲載中か・仕事内容と応募条件の先頭。掲載が終わった求人は注意）。ポジション名・掲載職種・勤務地の欄は出さず、送らない（Worker が求人の値を使う）。業界・言語・補足と、送る相手の条件は指定できる。
@@ -36,6 +37,7 @@ status: active
 |---|---|---|
 | 条件の選択肢 | `GET /api/ai/scout/options` | マート（`dataDate` が null = 分析用のデータがまだ無い） |
 | 求人の内容を確かめる | `GET /api/companies/:id/ai/scout/jobs/:jobId`（その企業の求人でなければ 404。AI は動かない） | Worker（マート） |
+| 掲載中の求人の一覧（プルダウン） | `GET /api/companies/:id/ai/scout/jobs`（その企業の、掲載中の求人だけ。本文なし。AI は動かない。2026-12-01〜） | Worker（マート） |
 | 候補者の情報を確かめる | `GET /api/ai/scout/members/:memberId`（無ければ 404。AI は動かない。会員 ID から作る機能が閉じている間は 403 で、画面からは呼ばない） | Worker（マート） |
 | 実行と結果 | `POST /api/companies/:id/ai/jobs`（`kind: scout`。同期） | Worker（マート + Vertex AI）→ D1 `ai_jobs` |
 | 選択 / 利用の記録 | `PUT /api/ai/jobs/:jobId/scout/choice`・`…/scout/usage` | D1 |

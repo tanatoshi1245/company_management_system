@@ -304,6 +304,24 @@ LIMIT 1`,
   };
 }
 
+/**
+ * その企業の、掲載中の求人の一覧（日次マート dwh.cms_ai_jobs。「求人 ID から作る」のプルダウン用）。**企業で絞る**（ほかの企業の求人を読ませない）。
+ * 本文（description / requirements）は読まない。更新日の新しい順に @limit 件（1 件多く取って、切ったかどうかを呼び出し側で判定する）
+ */
+export function aiScoutPublishedJobsQuery(companyId: string, limit: number): BuiltQuery {
+  return {
+    label: 'ai_scout_published_jobs',
+    maxBytes: 200 * MB,
+    sql: `
+SELECT CAST(job_id AS STRING) AS job_id, title, occupation, location, CAST(updated_on AS STRING) AS updated_on
+FROM \`bq-hgt.dwh.cms_ai_jobs\`
+WHERE company_id = @company_id AND published
+ORDER BY updated_on DESC NULLS LAST, job_id DESC
+LIMIT @limit`,
+    params: [p.int('company_id', idParam(companyId)), p.int('limit', limit)],
+  };
+}
+
 /** 候補者の属性（日次マート dwh.cms_ai_member_profiles。1 行。氏名・連絡先・自由記述は表に無い）。表は member_id でクラスタ */
 export function aiScoutMemberQuery(memberId: string): BuiltQuery {
   return {
