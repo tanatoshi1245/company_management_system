@@ -82,6 +82,12 @@ export const AI_TEXT = {
 export const SCOUT_TEXT = {
   generating: '分析して 3 つの案を作っています（10〜30 秒）',
   filtersLegend: '送る相手の条件（指定すると、その条件の送信実績で分析します）',
+  emptyResult: (run: string) => `上で、何をもとに作るかを選び、入力して「${run}」を押すと、返信率の高い文面を分析して、3 つの案を作ります（10〜30 秒）。下の履歴からも開けます`,
+  /* 任意の設定（送る相手の条件・補足）。画面では畳んでおく */
+  moreLegend: '任意の設定（送る相手の条件・補足）',
+  moreNone: '指定なし。押すと開きます',
+  moreNoneOpen: '指定なし',
+  moreSet: (filters: number, note: boolean) => [filters ? `条件 ${filters} 個` : null, note ? '補足あり' : null].filter(Boolean).join('・'),
   noMart: '分析用のデータがまだありません',
   choose: 'この案を選ぶ',
   chosen: '選択中',
@@ -107,7 +113,6 @@ export const SCOUT_TEXT = {
   jobPickTruncated: (n: number) => `更新日の新しい ${n} 件までを出しています。一覧に無い求人は、求人 ID を入れてください`,
   jobPickNoneHint: '掲載が終わった求人から作るときは、下に求人 ID を入れてください',
   jobPickError: '掲載中の求人を読み込めませんでした。求人 ID を入れてください',
-  jobPicked: '選択中',
   jobIdOr: 'または、求人 ID を入れる',
   memberIdHint: '会員 ID（数字）',
   jobNeedsCompany: '先に企業を選んでください',

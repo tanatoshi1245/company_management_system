@@ -17,13 +17,12 @@ export const jobOptionHint = (j: ScoutJobOption): string => [`ID ${j.jobId}`, j.
 
 /**
  * 掲載中の求人を選ぶ（テキストの予測変換 + プルダウン。2026-12-01 ユーザー指示）。
- * 求人名・求人 ID・職種・勤務地で絞り込み、選ぶと求人 ID の欄に入って、そのまま内容を確かめる（onPick。AI は動かない）。
+ * 求人名・求人 ID・職種・勤務地で絞り込み、選ぶと求人 ID の欄に入って、そのまま内容を確かめる（onPick。AI は動かない）。選んだ求人は、すぐ下のカードに出る。
  * 一覧に無い求人（掲載が終わった求人など）は、下の求人 ID の欄に ID を入れて使う。
  */
-export function ScoutJobPicker({ id, options, selectedId, onPick, disabled }: { id?: string; options: ScoutJobOptionsState; /** いま求人 ID の欄に入っている ID（一覧にあれば、選択中として添える） */ selectedId: string | null; onPick: (jobId: string) => void; disabled?: boolean }) {
+export function ScoutJobPicker({ id, options, onPick, disabled }: { id?: string; options: ScoutJobOptionsState; onPick: (jobId: string) => void; disabled?: boolean }) {
   const [text, setText] = useState('');
   const items = useMemo(() => options.jobs.map((j) => ({ key: j.jobId, label: j.title, hint: jobOptionHint(j) })), [options.jobs]);
-  const selected = selectedId ? options.jobs.find((j) => j.jobId === selectedId) ?? null : null;
   const none = !options.loading && !options.error && options.jobs.length === 0;
   return (
     <div className="ai-job-picker">
@@ -42,11 +41,6 @@ export function ScoutJobPicker({ id, options, selectedId, onPick, disabled }: { 
         allowFree={false}
         ariaLabel={SCOUT_TEXT.jobPickLabel}
       />
-      {selected ? (
-        <p className="ai-job-picked small" data-picked={selected.jobId}>
-          {SCOUT_TEXT.jobPicked}: <b>{selected.title}</b> <span className="muted num">（{jobOptionHint(selected)}）</span>
-        </p>
-      ) : null}
     </div>
   );
 }

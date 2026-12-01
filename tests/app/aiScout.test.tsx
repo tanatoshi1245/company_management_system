@@ -198,9 +198,17 @@ describe('② スカウト文面の AI 作成（/ai/scout）: 入力', () => {
     expect(window.location.search).toBe(`?company=101&job=${ID1}&basis=conditions`);
     expect(m.calls).not.toContain(`GET /api/ai/jobs/${ID1}`);
     expect(m.calls.some((c) => c.endsWith('/fire'))).toBe(false);
-    // 3 つの案は、下の段（全幅）に出る
+    // 画面は縦に 3 段: 作成条件（入力）→ 結果 → 履歴（2026-12-01。入力を上に・結果を下に）。3 つの案は結果の段（全幅）に出て、分析結果はその下
     const cards = screen.getAllByRole('article');
-    expect(cards[0].closest('.ai-col-wide')).not.toBeNull();
+    expect(cards[0].closest('.ai-stack')).not.toBeNull();
+    expect(cards[0].closest('[role="region"][aria-label="結果"]')).not.toBeNull();
+    const stack = Array.from(document.querySelector('.ai-stack')!.children).map((e) => e.getAttribute('aria-label') ?? e.className);
+    expect(stack).toEqual(['作成条件', 'ai-col-result', '履歴']);
+    expect(document.querySelector('[aria-label="スカウト文面の AI 作成の入力"]')!.closest('[aria-label="作成条件"]')).not.toBeNull();
+    const order = Array.from(result.querySelectorAll('section[aria-label="3 つの案"], section[aria-label="分析結果"]')).map((e) => e.getAttribute('aria-label'));
+    expect(order).toEqual(['3 つの案', '分析結果']);
+    // 任意の設定（送る相手の条件・補足）は畳める形（details）で、入力の段の中にある
+    expect(document.querySelector('details.ai-more')).not.toBeNull();
     expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual(['モデル A', 'モデル B', 'モデル C']);
     expect(cards[0].querySelector('[data-part="subject"]')?.textContent).toBe(DA.subject);
     expect(cards[0].querySelector('[data-part="body"]')?.textContent).toBe(DA.body);
@@ -212,10 +220,14 @@ describe('② スカウト文面の AI 作成（/ai/scout）: 入力', () => {
     await waitFor(() => expect(screen.getByRole('list', { name: 'これまでの結果' }).textContent).toContain('作成: 法人営業マネージャー'));
   });
 
-  it('分析結果: 分析対象・数値・要点が出て、畳める', async () => {
+  it('分析結果: はじめは畳んであり（要約だけ）、「詳しく見る」で 分析対象・数値・要点が出て、畳める', async () => {
     mockAiApi({ jobs: [savedJob()] });
     open(`?company=101&job=${ID1}`);
     const a = await screen.findByRole('region', { name: '分析結果' });
+    // はじめは要約の 1 文だけ（3 つの案を先に見せる。2026-12-01）
+    expect(a.textContent).toContain(SCOUT_RESULT.summary);
+    expect(within(a).queryByRole('region', { name: '分析対象' })).toBeNull();
+    fireEvent.click(within(a).getByRole('button', { name: '詳しく見る' }));
     const basis = within(a).getByRole('region', { name: '分析対象' });
     for (const t of ['類似業界', 'IT・通信（類似業界 6 業種）', '返信率 10% 超の文面 412 件', '86 社', '18,240 通', '返信 2,643 件', '14.5%', '5.1%', '2025-11-27〜2026-11-26', '保存済みの分析を使用', '所要時間 14.2 秒', '次の条件を外して分析しました: 現住所', '送る相手の条件で数え直しています']) expect(basis.textContent).toContain(t);
     const stats = within(a).getByRole('region', { name: '数値' });
@@ -237,7 +249,7 @@ describe('② スカウト文面の AI 作成（/ai/scout）: 入力', () => {
     fireEvent.click(within(a).getByRole('button', { name: '畳む' }));
     expect(within(a).queryByRole('region', { name: '分析対象' })).toBeNull();
     expect(within(a).getByText(SCOUT_RESULT.summary)).toBeTruthy();
-    fireEvent.click(within(a).getByRole('button', { name: '開く' }));
+    fireEvent.click(within(a).getByRole('button', { name: '詳しく見る' }));
     expect(within(a).getByRole('region', { name: '分析対象' })).toBeTruthy();
   });
 
@@ -261,6 +273,8 @@ describe('② スカウト文面の AI 作成（/ai/scout）: 入力', () => {
     expect((await screen.findAllByRole('article')).length).toBe(2);
     expect(within(card('モデル A')).getByRole('list', { name: '主な変更点' }).textContent).toContain('件名の先頭に年収と職種を入れました');
     expect(result.textContent).toContain('モデル C は案を作れませんでした');
+    // 分析の詳しい中身は畳んであるので、開いてから確かめる
+    fireEvent.click(within(within(result).getByRole('region', { name: '分析結果' })).getByRole('button', { name: '詳しく見る' }));
     expect(result.textContent).toContain('返信率 10% 超の文面が無いため、返信率の高い順に 37 件');
     expect(result.textContent).toContain('全業界');
     expect(result.textContent).toContain('送る相手の条件は指定なし');
@@ -474,7 +488,6 @@ describe('② スカウト文面の AI 作成: 求人 ID・会員 ID から作�
     expect(field('求人 ID').value).toBe('5001');
     expect(gets(m, /scout\/jobs\//)).toEqual(['GET /api/companies/101/ai/scout/jobs/5001']);
     expect(window.location.search).toBe('?company=101&basis=job&jobId=5001');
-    expect(document.querySelector('[data-picked="5001"]')?.textContent).toContain(SCOUT_JOB_SUMMARY.title);
     // 選ぶ・確かめるだけでは AI は動かない
     expect(posts(m)).toHaveLength(0);
     await waitFor(() => expect(runButton().disabled).toBe(false));

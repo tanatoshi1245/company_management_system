@@ -18,7 +18,8 @@ import { aiErrorMessage, useAiWorkspace } from '../common/useAiWorkspace';
 import { useCompanyAutofill } from '../common/useCompanyAutofill';
 import { ScoutForm, SCOUT_RUN_LABEL } from './components/ScoutForm';
 import { ScoutModelsPanel } from './components/ScoutModelsPanel';
-import { ScoutResultTop, ScoutResultView } from './components/ScoutResultView';
+import { ScoutAnalysis } from './components/ScoutAnalysis';
+import { ScoutResultView, ScoutWarnings } from './components/ScoutResultView';
 import { ScoutTargetView } from './components/ScoutTargetCards';
 import { emptyScoutForm, hasBlockingPii, parseScoutId, readScoutResult, scoutBasesOf, scoutFormFromInput, scoutPii, validateScout, withLocalChoice, withLocalUsage, type ScoutForm as ScoutFormState } from './scoutModel';
 import { useScoutLookup } from './useScoutLookup';
@@ -263,50 +264,42 @@ export default function ScoutPage(_props: PageProps) {
       <AiPageHeader kind="scout" config={ws.config} />
       {ws.error ? <Notice tone="error">{ws.error}</Notice> : null}
       {autofill.error ? <Notice tone="warn">企業の業界・掲載職種を読み込めませんでした（{autofill.error.message}）。手で入力できます</Notice> : null}
-      <div className="ai-layout scout">
-        <div className="ai-col-form">
-          <section className="card">
-            <ScoutForm
-              purpose={purpose}
-              onPurpose={(p) => setUrl({ purpose: p })}
-              basis={basis}
-              bases={bases}
-              onBasis={onBasis}
-              job={{ text: jobText, onText: onJobText, onCheck: checkJob, loading: jobState?.status === 'loading', error: usesJob && jobState?.status === 'error' ? jobState.error : null, summary: jobSummary }}
-              jobOptions={jobOptionsNow}
-              onPickJob={pickJob}
-              member={{ text: memberText, onText: onMemberText, onCheck: checkMember, loading: memberState?.status === 'loading', error: usesMember && memberState?.status === 'error' ? memberState.error : null, summary: memberSummary }}
-              companies={ws.companies}
-              companyId={companyId}
-              onCompany={(id) => {
-                filledFrom.current = null;
-                // 求人は企業に属するので、企業を変えたら求人の確認を消す（ID の文字は残す。もう一度確かめる）
-                jobLookup.reset();
-                setUrl({ company: id ?? '', job: '', jobId: '' });
-              }}
-              form={form}
-              onForm={onForm}
-              defaults={autofill.defaults}
-              options={options.data}
-              optionsLoading={options.loading}
-              optionsError={options.error && !options.data ? options.error.message : null}
-              errors={errors}
-              pii={pii}
-              disabled={ws.busy}
-              busy={ws.busy}
-              canRun={canRun}
-              blockedReason={blockedReason}
-              onRun={run}
-            />
-          </section>
-          <section className="card" aria-label="履歴">
-            <div className="card-head">
-              <h2>履歴</h2>
-              <span className="lead">企業ごとに残ります（新しい順）</span>
-            </div>
-            <AiHistory companyId={companyId} kind="scout" activeId={job?.id ?? null} onSelect={ws.select} onDelete={ws.canWrite ? (id) => void ws.remove(id) : undefined} />
-          </section>
-        </div>
+      {/* 上の段 = 入力（作成条件）、下の段 = 結果、いちばん下 = 履歴（2026-12-01 ユーザー指示: 入力を上に・結果を下に） */}
+      <div className="ai-stack scout">
+        <section className="card ai-input-card" aria-label="作成条件">
+        <ScoutForm
+          purpose={purpose}
+          onPurpose={(p) => setUrl({ purpose: p })}
+          basis={basis}
+          bases={bases}
+          onBasis={onBasis}
+          job={{ text: jobText, onText: onJobText, onCheck: checkJob, loading: jobState?.status === 'loading', error: usesJob && jobState?.status === 'error' ? jobState.error : null, summary: jobSummary }}
+          jobOptions={jobOptionsNow}
+          onPickJob={pickJob}
+          member={{ text: memberText, onText: onMemberText, onCheck: checkMember, loading: memberState?.status === 'loading', error: usesMember && memberState?.status === 'error' ? memberState.error : null, summary: memberSummary }}
+          companies={ws.companies}
+          companyId={companyId}
+          onCompany={(id) => {
+            filledFrom.current = null;
+            // 求人は企業に属するので、企業を変えたら求人の確認を消す（ID の文字は残す。もう一度確かめる）
+            jobLookup.reset();
+            setUrl({ company: id ?? '', job: '', jobId: '' });
+          }}
+          form={form}
+          onForm={onForm}
+          defaults={autofill.defaults}
+          options={options.data}
+          optionsLoading={options.loading}
+          optionsError={options.error && !options.data ? options.error.message : null}
+          errors={errors}
+          pii={pii}
+          disabled={ws.busy}
+          busy={ws.busy}
+          canRun={canRun}
+          blockedReason={blockedReason}
+          onRun={run}
+        />
+        </section>
         <div className="ai-col-result" ref={resultRef}>
           <div className="ai-tabs">
             <Segmented options={TAB_OPTIONS} value={url.tab} onChange={(tab) => setUrl({ tab })} ariaLabel="表示" />
@@ -325,7 +318,7 @@ export default function ScoutPage(_props: PageProps) {
                 </section>
               ) : !job ? (
                 <section className="card">
-                  <EmptyState title="結果はここに出ます" body={`左で、何をもとに作るかを選び、入力して「${SCOUT_RUN_LABEL[purpose]}」を押すと、返信率の高い文面を分析して、3 つの案を作ります（10〜30 秒）。履歴からも開けます`} />
+                  <EmptyState title="結果はここに出ます" body={SCOUT_TEXT.emptyResult(SCOUT_RUN_LABEL[purpose])} />
                 </section>
               ) : (
                 <>
@@ -338,21 +331,29 @@ export default function ScoutPage(_props: PageProps) {
                     <AiJobStatus job={job} polling={ws.polling} fireMessage={ws.fireMessage} onRetry={ws.canWrite && retryInput && job.companyId === companyId ? () => void ws.run(retryInput) : undefined} busy={ws.busy} />
                   </section>
                   {job.status === 'done' && read.result ? (
-                    <ScoutResultTop result={read.result as ScoutResult} />
+                    <ScoutWarnings result={read.result as ScoutResult} />
                   ) : job.status === 'done' ? (
                     <Notice tone="error">結果を読めませんでした（形が想定と違います）。もう一度実行してください</Notice>
                   ) : null}
                 </>
               )}
+              {/* 3 つの案を先に、分析結果（詳しい中身は畳んである）をその下に */}
+              {showDrafts && job && read.result ? (
+                <>
+                  <ScoutResultView key={job.id} result={read.result as ScoutResult} edited={read.edited} canEdit={ws.canWrite} onSave={ws.saveEdited} onClearEdited={ws.clearEdited} onChoose={choose} onUsage={usage} />
+                  <ScoutAnalysis result={read.result as ScoutResult} />
+                </>
+              ) : null}
             </div>
           )}
         </div>
-        {/* 下の段（全幅）: 3 つの案。入力の列の下まで使い、横に 3 枚並べても 1 枚の本文が狭くならないようにする */}
-        {showDrafts && job && read.result ? (
-          <div className="ai-col-wide">
-            <ScoutResultView key={job.id} result={read.result as ScoutResult} edited={read.edited} canEdit={ws.canWrite} onSave={ws.saveEdited} onClearEdited={ws.clearEdited} onChoose={choose} onUsage={usage} />
+        <section className="card ai-history-card" aria-label="履歴">
+          <div className="card-head">
+            <h2>履歴</h2>
+            <span className="lead">企業ごとに残ります（新しい順）</span>
           </div>
-        ) : null}
+          <AiHistory companyId={companyId} kind="scout" activeId={job?.id ?? null} onSelect={ws.select} onDelete={ws.canWrite ? (id) => void ws.remove(id) : undefined} />
+        </section>
       </div>
     </>
   );
