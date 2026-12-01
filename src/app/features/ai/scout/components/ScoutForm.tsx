@@ -291,7 +291,7 @@ export function ScoutForm({
           >
             <summary>
               <span className="ttl">{SCOUT_TEXT.moreLegend}</span>
-              <span className="muted small">{moreHasValue ? SCOUT_TEXT.moreSet(nFilters, form.note.trim() !== '') : SCOUT_TEXT.moreNone}</span>
+              <span className="muted small">{moreHasValue ? SCOUT_TEXT.moreSet(nFilters, form.note.trim() !== '') : moreOpen || moreForced ? SCOUT_TEXT.moreNoneOpen : SCOUT_TEXT.moreNone}</span>
             </summary>
             <div className="ai-more-body">
               {usesMember ? null : (

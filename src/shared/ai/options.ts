@@ -86,6 +86,7 @@ export const SCOUT_TEXT = {
   /* 任意の設定（送る相手の条件・補足）。画面では畳んでおく */
   moreLegend: '任意の設定（送る相手の条件・補足）',
   moreNone: '指定なし。押すと開きます',
+  moreNoneOpen: '指定なし',
   moreSet: (filters: number, note: boolean) => [filters ? `条件 ${filters} 個` : null, note ? '補足あり' : null].filter(Boolean).join('・'),
   noMart: '分析用のデータがまだありません',
   choose: 'この案を選ぶ',
