@@ -255,6 +255,9 @@
 .ai-lookup-row .btn { flex: none; white-space: nowrap; }
 /* 掲載中の求人を選ぶ（プルダウン）と、求人 ID の欄の間の「または」 */
 .ai-job-picker { display: grid; gap: 6px; min-width: 0; }
+/* 求人名は長いので、候補は 求人名（上）・ID / 職種 / 勤務地（下）の 2 段にする */
+.ai-job-picker .ai-combo-list li[role='option'] { flex-direction: column; align-items: stretch; gap: 2px; }
+.ai-job-picker .ai-combo-list li .hint { max-width: 100%; }
 .ai-job-picked { margin: 0; color: var(--ink-soft); }
 .ai-or { margin: var(--s3) 0 var(--s1); display: flex; align-items: center; gap: 8px; }
 .ai-or::after { content: ''; flex: 1; border-top: 1px solid var(--rule); }
