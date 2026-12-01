@@ -28,7 +28,7 @@ input.ctl[type='search'] { min-width: 180px; }
 input.ctl.num { font-family: var(--font-body); font-variant-numeric: tabular-nums; text-align: right; min-width: 64px; width: 72px; }
 input.ctl.dirty { border-color: var(--dj-gold); background: var(--dj-gold-pale); }
 .field { display: inline-flex; align-items: center; gap: 6px; }
-.field > label { font-size: var(--fs-11); font-weight: 700; color: var(--muted); letter-spacing: 0.04em; white-space: nowrap; }
+.field > label, .field > .lbl { font-size: var(--fs-11); font-weight: 700; color: var(--muted); letter-spacing: 0.04em; white-space: nowrap; }
 
 .badge { display: inline-block; padding: 2px 9px; font-size: var(--fs-11); font-weight: 700; border-radius: 999px; white-space: nowrap; }
 .badge.neutral { background: var(--surface-sunken); color: var(--ink-soft); }

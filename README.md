@@ -93,7 +93,7 @@ scripts/              make-staging-sql.ts（テスト用マートの SQL）/ bq-
 src/shared/           Worker とブラウザで共用: calendar（営業日・期間のバケツ）, schema（zod）, metrics（式）, labels, caveats, i18n（表示言語・値の英訳）, marts.ts（テスト用マートの許可リスト）
 src/worker/           Hono: index.ts, auth/, bq/（REST・モック・fixtures）, sql/（@param のみ）, d1/（Repo）, services/, routes/, lib/
 src/app/              React: router.tsx（`/en` = 英語）, App.tsx, features/{home,company,scoutUnused,targets,settings}/（各 `locale.ts` に日本語 / 英語の文言）, components/{ui,charts}/, i18n/, lib/, styles/
-tests/                vitest（worker / shared / app / repo）。helpers/fakeD1.ts は node:sqlite、fakeCache.ts は Cache API の代替
+tests/                vitest（worker / shared / app / repo）。helpers/fakeD1.ts は node:sqlite、fakeCache.ts は Cache API の代替、fixedClock.ts はテストの「今日」を固定（サンプルデータが今日の日付から作られ、月初などに結果が変わるため。2026-12-01〜）
 .github/workflows/    deploy.yml（手動実行のみ。本番は Cloudflare の Git 連携）
 ```
 

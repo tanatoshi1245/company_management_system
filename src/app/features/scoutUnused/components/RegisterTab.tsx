@@ -4,7 +4,7 @@ import { BoardResponseSchema } from '../../../../shared/schema/board';
 import { ScoutUnusedMonthResponseSchema, ScoutUnusedSaveResponseSchema, ScoutUnusedSyncResponseSchema, type ScoutUnusedEntry, type ScoutUnusedSheetRow } from '../../../../shared/schema/scoutUnused';
 import { COMPANY_TYPES, CONTRACT_PLANS, RARE_CONTRACT_PLANS, SCOUT_UNUSED_REASONS, surname } from '../../../../shared/labels';
 import { companyTypeLabel, contractPlanLabel, reasonLabel } from '../../../../shared/i18n/labels';
-import { addMonths, fmtMonthJa, isoToJstDisplay } from '../../../../shared/calendar/periods';
+import { fmtMonthJa, isoToJstDisplay } from '../../../../shared/calendar/periods';
 import { boardAccountTypes, normalizeQuery, ownerKey } from '../../../../shared/metrics/board';
 import { Link } from '../../../router';
 import { useSession } from '../../../lib/session';
@@ -17,13 +17,16 @@ import { Chip } from '../../../components/ui/Chip';
 import { Button } from '../../../components/ui/Button';
 import { Icon } from '../../../components/ui/Icon';
 import { Badge } from '../../../components/ui/Badge';
+import { Segmented } from '../../../components/ui/Segmented';
 import { MultiPick } from '../../home/components/BoardFilterBar';
 import { fmtInt } from '../../../lib/format';
 import { tc } from '../../../i18n/common';
 import { t as tScout } from '../locale';
-import { SCOUT_UNUSED_EXCLUDED_TYPES, isScoutUnused, type RegStatus } from '../scoutUnusedModel';
+import { SCOUT_UNUSED_EXCLUDED_TYPES, isScoutUnused, registerMonths, resolveRegisterMonth, type RegStatus } from '../scoutUnusedModel';
 
 export interface RegisterUrl {
+  /** 対象月（空 = 前月） */
+  month: string;
   mine: '0' | '1';
   owner: string;
   status: '' | 'none' | 'done' | 'unsynced';
@@ -40,7 +43,7 @@ const draftOf = (e: ScoutUnusedEntry | null, sh: ScoutUnusedSheetRow | null = nu
 const same = (a: Draft, b: Draft) => a.reason === b.reason && a.remarks.trim() === b.remarks.trim();
 
 /**
- * 登録タブ: スカウト未利用の理由・補足の登録。対象は前月（固定）。登録は行ごと（D1 に保存 → BigQuery に反映）。
+ * 登録タブ: スカウト未利用の理由・補足の登録。対象月は前月〜3 か月前から選ぶ（既定は前月。2026-12-01〜。それまでは前月固定）。登録は行ごと（D1 に保存 → BigQuery に反映）。
  * フィルタ（CS 担当 / 登録状況 / 企業種別 / 契約体系）は互いに連動する。見出し（件数・「BQ に再同期」）もこのタブが描く
  */
 export function RegisterTab({ url, setUrl, title, tabs }: { url: RegisterUrl; setUrl: (patch: Partial<RegisterUrl>) => void; title: string; /** 見出しの下に出すタブ（ページが渡す） */ tabs: ReactNode }) {
@@ -51,23 +54,28 @@ export function RegisterTab({ url, setUrl, title, tabs }: { url: RegisterUrl; se
   const ownerFilter = useMemo(() => split(url.owner), [url.owner]);
   const typeFilter = useMemo(() => split(url.type), [url.type]);
   const planFilter = useMemo(() => split(url.plan), [url.plan]);
-  /** 対象月 = 前月（固定。登録期間が終わった月は振り返らない） */
-  const month = meta ? addMonths(meta.month, -1) : null;
+  /** 対象月 = 前月〜3 か月前から選ぶ（既定は前月。URL の month。範囲外は前月） */
+  const monthOptions = meta ? registerMonths(meta.month) : [];
+  const month = meta ? resolveRegisterMonth(meta.month, url.month) : null;
   const board = useResource(month ? `/api/board?month=${month}` : null, BoardResponseSchema, { ttlMs: 5 * 60_000 });
   const reg = useResource(month ? `/api/scout-unused?month=${month}` : null, ScoutUnusedMonthResponseSchema, { ttlMs: 0 });
+  // 対象月を切り替えた直後は、取得が終わるまで前の月のデータが残る（useResource は取り直しの間、前の値を持ち続ける）。
+  // 別の月の企業・登録を新しい月として見せない（その月の登録として保存されてしまう）ように、対象月と一致するデータだけを使う
+  const boardData = board.data && board.data.meta.month === month ? board.data : null;
+  const regData = reg.data && reg.data.month === month ? reg.data : null;
   const canEdit = Boolean(me?.canEdit);
   const [drafts, setDrafts] = useState<Map<string, Draft>>(new Map());
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
-  const entries = useMemo(() => new Map((reg.data?.entries ?? []).map((e) => [e.companyId, e])), [reg.data]);
-  const sheet = useMemo(() => new Map((reg.data?.sheet ?? []).map((s) => [s.companyId, s])), [reg.data]);
+  const entries = useMemo(() => new Map((regData?.entries ?? []).map((e) => [e.companyId, e])), [regData]);
+  const sheet = useMemo(() => new Map((regData?.sheet ?? []).map((s) => [s.companyId, s])), [regData]);
   useEffect(() => {
     setDrafts(new Map());
     setErrors(new Map());
   }, [month]);
   /** その月のスカウト未使用の企業（絞り込み前） */
-  const unusedAll = useMemo(() => (board.data ? board.data.companies.filter((c) => isScoutUnused(c)) : null), [board.data]);
+  const unusedAll = useMemo(() => (boardData ? boardData.companies.filter((c) => isScoutUnused(c)) : null), [boardData]);
   /** 登録状況（アプリの登録が BQ 未反映なら unsynced、アプリかシートに登録があれば done） */
   const statusOf = (id: string): RegStatus => {
     const e = entries.get(id);
@@ -124,7 +132,7 @@ export function RegisterTab({ url, setUrl, title, tabs }: { url: RegisterUrl; se
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unusedAll, url.mine, url.status, url.q, typeFilter, planFilter, ownerFilter, entries, sheet]);
   const filtering = Boolean(ownerFilter.length || url.mine === '1' || url.status || typeFilter.length || planFilter.length || url.q);
-  const unsynced = (reg.data?.entries ?? []).filter((e) => e.bqSyncedAt === null || e.bqSyncedAt < e.updatedAt).length;
+  const unsynced = (regData?.entries ?? []).filter((e) => e.bqSyncedAt === null || e.bqSyncedAt < e.updatedAt).length;
   // 登録済みの行も同じ欄で編集できる（変更すると登録ボタンが有効になり、PUT で更新する）
   const base = (id: string): Draft => draftOf(entries.get(id) ?? null, sheet.get(id) ?? null);
   const draft = (id: string): Draft => drafts.get(id) ?? base(id);
@@ -178,8 +186,8 @@ export function RegisterTab({ url, setUrl, title, tabs }: { url: RegisterUrl; se
       setSyncMsg(e instanceof Error ? e.message : String(e));
     }
   };
-  const bm = board.data?.meta;
-  const doneCount = reg.data && rows ? rows.filter((c) => statusOf(c.id) !== 'none').length : null;
+  const bm = boardData?.meta;
+  const doneCount = regData && rows ? rows.filter((c) => statusOf(c.id) !== 'none').length : null;
   const context = month ? `${t.context(fmtMonthJa(month))}${rows ? t.nCompanies(fmtInt(rows.length)) : ''}${doneCount !== null ? t.nDone(fmtInt(doneCount)) : ''}` : null;
   return (
     <>
@@ -202,6 +210,12 @@ export function RegisterTab({ url, setUrl, title, tabs }: { url: RegisterUrl; se
       {meta?.martEnv === 'staging' ? <Notice tone="info">{t.stagingNote}</Notice> : null}
       {syncMsg ? <Notice tone="info">{syncMsg}</Notice> : null}
       <div className="sticky-bar" role="search" aria-label={c0.filter}>
+        {month ? (
+          <div className="field">
+            <span className="lbl">{t.month}</span>
+            <Segmented options={monthOptions.map((m, i) => ({ key: m, label: fmtMonthJa(m), title: t.monthTitle(i + 1) }))} value={month} onChange={(m) => setUrl({ month: m === monthOptions[0] ? '' : m })} ariaLabel={t.month} />
+          </div>
+        ) : null}
         <Chip label={c0.mineOnly} on={url.mine === '1'} onClick={() => setUrl({ mine: url.mine === '1' ? '0' : '1' })} icon={<Icon name="filter" size={14} />} />
         <MultiPick label={c0.csOwner} ariaLabel={c0.csOwner} options={owners} value={ownerFilter} onChange={(owner) => setUrl({ owner: owner.join(',') })} />
         <div className="field">
@@ -228,7 +242,7 @@ export function RegisterTab({ url, setUrl, title, tabs }: { url: RegisterUrl; se
           <span className="ad-mark">{t.adMark}</span> {t.adNote}
         </span>
       </div>
-      {!rows || !bm ? (
+      {!rows || !bm || (!regData && !reg.error) ? (
         <Skeleton variant="row" rows={8} />
       ) : rows.length === 0 ? (
         <div className="empty">
