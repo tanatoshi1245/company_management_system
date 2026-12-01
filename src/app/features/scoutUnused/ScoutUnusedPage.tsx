@@ -6,13 +6,15 @@ import { t as tScout } from './locale';
 import { RegisterTab, type RegisterUrl } from './components/RegisterTab';
 import { DashboardTab, type DashboardUrl } from './components/DashboardTab';
 
-export { isScoutUnused, REG_STATUS_LABEL, SCOUT_UNUSED_EXCLUDED_TYPES, type RegStatus } from './scoutUnusedModel';
+export { isScoutUnused, registerMonths, resolveRegisterMonth, REGISTER_MONTHS_BACK, REG_STATUS_LABEL, SCOUT_UNUSED_EXCLUDED_TYPES, type RegStatus } from './scoutUnusedModel';
 
 const Ym = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).or(z.literal('')).default('');
 const UrlSchema = z.object({
   /** タブ: 空 = 理由の登録 / dashboard = ダッシュボード */
   tab: z.enum(['', 'dashboard']).default(''),
   // ---- 登録タブ ----
+  /** 対象月（YYYY-MM）。空 = 前月。前月〜3 か月前だけ有効（それ以外は前月として扱う） */
+  month: Ym,
   mine: z.enum(['0', '1']).default('0'),
   /** CS 担当（ownerKey をカンマ区切り） */
   owner: z.string().max(2000).default(''),
@@ -36,13 +38,13 @@ const UrlSchema = z.object({
   dby: z.enum(['', 'rep']).default(''),
 });
 type Url = z.infer<typeof UrlSchema>;
-const URL_DEFAULTS: Url = { tab: '', mine: '0', owner: '', status: '', type: '', plan: '', q: '', dfrom: '', dto: '', drep: '', dplan: '', dtype: '', dby: '' };
+const URL_DEFAULTS: Url = { tab: '', month: '', mine: '0', owner: '', status: '', type: '', plan: '', q: '', dfrom: '', dto: '', drep: '', dplan: '', dtype: '', dby: '' };
 
 type TabKey = 'register' | 'dashboard';
 
 /**
  * スカウト未利用の理由: 2 タブ（2026-11-30〜）。
- * 理由の登録 = 前月の対象企業の一覧と、行ごとの理由・補足の登録。ダッシュボード = 登録された理由の月別推移・構成比・登録数。
+ * 理由の登録 = 対象月（前月〜3 か月前。既定は前月）の対象企業の一覧と、行ごとの理由・補足の登録。ダッシュボード = 登録された理由の月別推移・構成比・登録数。
  * タブと各タブの絞り込みは URL に持つ（タブを切り替えても互いの絞り込みは残る）
  */
 export default function ScoutUnusedPage(_props: PageProps) {

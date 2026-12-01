@@ -9,7 +9,7 @@ import { addDays, addMonths, fmtMonthJa, monthOf, todayJst } from '../../src/sha
 import { monthProgress } from '../../src/shared/calendar/businessDays';
 import { CAVEATS } from '../../src/shared/caveats';
 import { SCOUT_UNUSED_REASONS } from '../../src/shared/labels';
-import { isScoutUnused } from '../../src/app/features/scoutUnused/ScoutUnusedPage';
+import { isScoutUnused, registerMonths, resolveRegisterMonth } from '../../src/app/features/scoutUnused/ScoutUnusedPage';
 import { boardAccountTypes, ownerKey } from '../../src/shared/metrics/board';
 import type { ScoutUnusedEntry } from '../../src/shared/schema/scoutUnused';
 import type { BoardResponse } from '../../src/shared/schema/board';
@@ -32,6 +32,8 @@ async function setup() {
   /** BQ に既にある記録（シート取込）: 前月の未使用企業のうち先頭 2 社 */
   const sheet = new Map<string, { companyId: string; reason: string | null; remarks: string | null }>();
   const calls: string[] = [];
+  /** 月ごとのボードの応答を止めておく（テストが解放するまで返さない） */
+  const holds = new Map<string, Promise<void>>();
   const bodies: unknown[] = [];
   const me = { email: VIEWER, name: 'テスト', verified: true, authMode: 'google', mock: true, ownerUserId: null, overrideCompanyIds: [], canEdit: true };
   const meta = { dataVersion: refresh.dataVersion, dataDate: refresh.dataDate, refreshedAt: refresh.refreshedAt, refreshStatus: 'ok', asOf: today, month: cur, bizDays: monthProgress(cur, refresh.dataDate), ownerSource: 'sales_staff', scoutLimitPeriodDefault: 'month', benchMinN: 5, login: { availableFrom: '2026-05-15' }, caveats: CAVEATS, holidaysVersion: '2026-10', dataSchemaVersion: 1, mock: true };
@@ -42,7 +44,10 @@ async function setup() {
     if (url.startsWith('/api/meta')) return Response.json(meta);
     if (url.startsWith('/api/me')) return Response.json(me);
     let m = url.match(/^\/api\/board\?month=(\d{4}-\d{2})/);
-    if (m) return Response.json(await boardFor(m[1]));
+    if (m) {
+      await holds.get(m[1]);
+      return Response.json(await boardFor(m[1]));
+    }
     m = url.match(/^\/api\/scout-unused\?month=(\d{4}-\d{2})$/);
     if (m) return Response.json({ month: m[1], entries: Array.from(entries.values()).filter((e) => e.month === m![1]), sheet: m[1] === prev ? Array.from(sheet.values()) : [] });
     m = url.match(/^\/api\/scout-unused\/(\d+)\/(\d{4}-\d{2})$/);
@@ -64,7 +69,7 @@ async function setup() {
   const unused = b.companies.filter((c) => isScoutUnused(c)).sort((a, x) => (a.owner.name ?? '～').localeCompare(x.owner.name ?? '～', 'ja') || a.name.localeCompare(x.name, 'ja'));
   sheet.set(unused[0].id, { companyId: unused[0].id, reason: SCOUT_UNUSED_REASONS[3], remarks: '先方事情' });
   sheet.set(unused[1].id, { companyId: unused[1].id, reason: null, remarks: null });
-  return { cur, prev, boardFor, entries, sheet, calls, bodies, unused };
+  return { cur, prev, boardFor, entries, sheet, calls, bodies, unused, holds };
 }
 
 describe('スカウト未利用の登録ページ', () => {
@@ -79,8 +84,10 @@ describe('スカウト未利用の登録ページ', () => {
     fireEvent.click(screen.getByRole('link', { name: /スカウト未利用/ }));
     await waitFor(() => expect(window.location.pathname).toBe('/scout-unused'));
     await waitFor(() => expect(screen.getByRole('table', { name: 'スカウト未使用の企業と理由の登録' })).toBeTruthy(), { timeout: 8000 });
-    // 対象は前月に固定（月の切替は無い）。見出しに前月と対象の説明
-    expect(screen.queryByLabelText('対象月')).toBeNull();
+    // 対象月は前月〜3 か月前から選べる（既定は前月）。見出しに対象月と対象の説明
+    const monthPick = screen.getByRole('group', { name: '対象月' });
+    expect(Array.from(monthPick.querySelectorAll('button')).map((b) => b.textContent)).toEqual([f.prev, addMonths(f.cur, -2), addMonths(f.cur, -3)].map(fmtMonthJa));
+    expect(monthPick.querySelector('button[aria-pressed="true"]')?.textContent).toBe(fmtMonthJa(f.prev));
     expect(document.querySelector('.page-head')?.textContent).toContain(fmtMonthJa(f.prev));
     expect(document.querySelector('.page-head')?.textContent).toContain('求人を掲載しながらスカウトを 1 件も送らなかった、現在契約中の企業');
     expect(f.calls).toContain(`GET /api/board?month=${f.prev}`);
@@ -96,7 +103,9 @@ describe('スカウト未利用の登録ページ', () => {
     const sent0Contracted = board.companies.filter((c) => (c.state === 'active' || c.state === 'ending_30d') && c.m.sent === 0 && !['DA', 'RPO', 'NW'].includes(c.type));
     expect(sent0Contracted.some((c) => c.m.jobsInMonth === 0)).toBe(true);
     expect(expected.length).toBeLessThan(sent0Contracted.length);
-    expect(expected.some((c) => !c.limits.scout)).toBe(true);
+    // 枠が 0 / 未設定でも対象に入る（サンプルデータは月で変わるので、実データの有無ではなく判定そのものを確かめる。2026-12-01: 月が変わるとこの検証が落ちたため書き直し）
+    expect(isScoutUnused({ ...expected[0], limits: { ...expected[0].limits, scout: null } })).toBe(true);
+    expect(isScoutUnused({ ...expected[0], limits: { ...expected[0].limits, scout: 0 } })).toBe(true);
     const table = screen.getByRole('table', { name: 'スカウト未使用の企業と理由の登録' });
     const rows = table.querySelectorAll('tbody tr');
     expect(rows.length).toBe(expected.length);
@@ -144,6 +153,63 @@ describe('スカウト未利用の登録ページ', () => {
     expect(sel.value).toBe(SCOUT_UNUSED_REASONS[3]);
   });
 
+  it('対象月を 2 か月前・3 か月前に切り替えると、その月の対象企業が並び、その月として登録（PUT）される。URL に month=。範囲外の month は前月になる', async () => {
+    const f = await setup();
+    const m2 = addMonths(f.cur, -2);
+    const m3 = addMonths(f.cur, -3);
+    // モデル: 登録できる月は 前月・2 か月前・3 か月前（新しい順）。それ以外は前月
+    expect(registerMonths(f.cur)).toEqual([f.prev, m2, m3]);
+    expect(resolveRegisterMonth(f.cur, '')).toBe(f.prev);
+    expect(resolveRegisterMonth(f.cur, m3)).toBe(m3);
+    expect(resolveRegisterMonth(f.cur, addMonths(f.cur, -4))).toBe(f.prev);
+    expect(resolveRegisterMonth(f.cur, f.cur)).toBe(f.prev);
+    window.history.replaceState(null, '', '/scout-unused');
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('table', { name: 'スカウト未使用の企業と理由の登録' })).toBeTruthy(), { timeout: 8000 });
+    const pick = () => screen.getByRole('group', { name: '対象月' });
+    // 2 か月前へ。ボードの応答を止めておき、取得が終わるまで前の月の一覧を出さないことを確かめる
+    let release = () => {};
+    f.holds.set(m2, new Promise<void>((r) => (release = r)));
+    fireEvent.click(within(pick()).getByRole('button', { name: fmtMonthJa(m2) }));
+    await waitFor(() => expect(window.location.search).toContain(`month=${m2}`));
+    await waitFor(() => expect(f.calls).toContain(`GET /api/board?month=${m2}`));
+    expect(screen.queryByRole('table', { name: 'スカウト未使用の企業と理由の登録' })).toBeNull();
+    expect(document.querySelector('.page-head')?.textContent).toContain(fmtMonthJa(m2));
+    release();
+    await waitFor(() => expect(f.calls).toContain(`GET /api/board?month=${m2}`));
+    expect(f.calls).toContain(`GET /api/scout-unused?month=${m2}`);
+    const expected2 = (await f.boardFor(m2)).companies.filter((c) => isScoutUnused(c));
+    await waitFor(() => expect(document.querySelector('.page-head')?.textContent).toContain(fmtMonthJa(m2)));
+    await waitFor(() => expect(screen.queryAllByRole('row').length - 1 === expected2.length || (expected2.length === 0 && screen.queryByText('該当する企業がありません') !== null)).toBe(true));
+    if (expected2.length) {
+      // その月として登録される（PUT のパスの月が 2 か月前）
+      const table = screen.getByRole('table', { name: 'スカウト未使用の企業と理由の登録' });
+      const first = table.querySelector('tbody tr') as HTMLElement;
+      const id = first.getAttribute('data-company')!;
+      fireEvent.change(within(first).getByRole('combobox'), { target: { value: SCOUT_UNUSED_REASONS[0] } });
+      fireEvent.click(within(first).getByRole('button', { name: '登録' }));
+      await waitFor(() => expect(f.calls).toContain(`PUT /api/scout-unused/${id}/${m2}`));
+      expect(f.calls.some((c) => c.startsWith(`PUT /api/scout-unused/${id}/${f.prev}`))).toBe(false);
+      // 企業詳細へのリンクも対象月つき
+      expect(within(first).getByRole('link').getAttribute('href')).toContain(`month=${m2}`);
+    }
+    // 3 か月前へ → 前月へ戻すと URL から month が消える
+    fireEvent.click(within(pick()).getByRole('button', { name: fmtMonthJa(m3) }));
+    await waitFor(() => expect(window.location.search).toContain(`month=${m3}`));
+    await waitFor(() => expect(f.calls).toContain(`GET /api/board?month=${m3}`));
+    fireEvent.click(within(pick()).getByRole('button', { name: fmtMonthJa(f.prev) }));
+    await waitFor(() => expect(window.location.search).not.toContain('month='));
+    cleanup();
+    // 範囲外（4 か月前・当月）を URL に入れても、前月として開く
+    clearResourceCache();
+    f.calls.length = 0;
+    window.history.replaceState(null, '', `/scout-unused?month=${addMonths(f.cur, -4)}`);
+    render(<App />);
+    await waitFor(() => expect(f.calls).toContain(`GET /api/board?month=${f.prev}`), { timeout: 8000 });
+    expect(f.calls.some((c) => c.includes(`month=${addMonths(f.cur, -4)}`))).toBe(false);
+    expect(screen.getByRole('group', { name: '対象月' }).querySelector('button[aria-pressed="true"]')?.textContent).toBe(fmtMonthJa(f.prev));
+  });
+
   it('登録済みの行をもう一度編集して保存すると更新（PUT）される', async () => {
     const f = await setup();
     window.history.replaceState(null, '', '/scout-unused');
@@ -186,7 +252,7 @@ describe('スカウト未利用の登録ページ', () => {
     await waitFor(() => expect(window.location.search).not.toContain('owner='));
   });
 
-  it('担当=自分 で絞り込める。URL に month は無い（前月固定）', async () => {
+  it('担当=自分 で絞り込める。既定（前月）のままなら URL に month は無い', async () => {
     const f = await setup();
     window.history.replaceState(null, '', '/scout-unused');
     render(<App />);
