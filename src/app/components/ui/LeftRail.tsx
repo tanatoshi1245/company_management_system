@@ -5,6 +5,7 @@ import { getLang, LANGS, type Lang } from '../../../shared/i18n/lang';
 import { tc } from '../../i18n/common';
 import { Icon, type IconName } from './Icon';
 import { fmtYmd } from '../../lib/format';
+import { BUILD_ID } from '../../../shared/build';
 
 const NAV: { key: RouteKey[]; to: string; label: 'board' | 'scoutUnused'; icon: IconName }[] = [
   { key: ['home', 'company'], to: '/', label: 'board', icon: 'home' },
@@ -64,6 +65,10 @@ export function LeftRail({ me, meta, active }: { me: MeResponse | null; meta: Me
         <div>
           <span className="ribbon warn" title={t.rail.stagingTitle} data-testid="env-ribbon">
             {t.rail.staging}
+          </span>
+          {/* どのコミットが出ているか（push した変更がテスト環境に出たかを確かめる） */}
+          <span className="rail-build num" title={t.rail.buildTitle} data-testid="env-build">
+            {t.rail.build(BUILD_ID)}
           </span>
         </div>
       ) : null}

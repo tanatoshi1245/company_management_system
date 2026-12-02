@@ -65,5 +65,7 @@ export interface HealthResponse {
   allowedDomains: string[];
   allowedEmailsCount: number;
   dataVersion: number;
+  /** デプロイされているコミットの短い ID（src/shared/build.ts。秘密ではない） */
+  build: string;
 }
 type AuthMode = z.infer<typeof AuthModeSchema>;

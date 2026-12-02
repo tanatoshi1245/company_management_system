@@ -29,6 +29,7 @@
 .rail-user .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .rail-user a { color: var(--link); white-space: nowrap; }
 .ribbon { display: inline-block; background: var(--dj-gold-pale); color: var(--dj-gold-deep); border: 1px solid var(--dj-gold); padding: 2px 8px; font-size: var(--fs-11); font-weight: 700; border-radius: var(--radius); }
+.rail-build { display: block; margin-top: 3px; font-size: var(--fs-11); color: var(--muted); }
 .ribbon.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
 .ribbon.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
 
