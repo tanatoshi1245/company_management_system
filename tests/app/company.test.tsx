@@ -192,13 +192,15 @@ describe('企業詳細', () => {
     const jobsApi = await loadJobs(f.client, c.id, fromSel.value, f.month, null, null);
     expect(jobsApi.rows.length).toBeGreaterThan(1);
     const table = await screen.findByRole('table', { name: '求人ごとの実績の表' });
-    expect(Array.from(table.querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['求人タイトル', '掲載期間', '更新日', '閲覧件数', '応募件数', 'Hot Job 期間']);
+    expect(Array.from(table.querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['求人タイトル', '掲載期間', '更新日', '閲覧件数', '応募件数', 'CV 率', 'Hot Job 期間']);
     const trs = Array.from(table.querySelectorAll('tbody tr'));
     expect(trs.length).toBe(jobsApi.rows.length);
     // Hot Job 期間: 開始日が分かる求人は「MM/DD ~ MM/DD」、開始日不明は「~MM/DD」だけ、無い求人と直接応募は –
     trs.forEach((tr, k) => {
       const r = jobsApi.rows[k];
-      const cell = tr.querySelectorAll('td')[5];
+      const cell = tr.querySelectorAll('td')[6];
+      // CV 率（応募件数の右）= その求人の 応募 ÷ 閲覧。閲覧 0 件と直接応募は –
+      expect(tr.querySelectorAll('td')[5].textContent).toBe(r.direct || r.views <= 0 ? '–' : `${((r.apps / r.views) * 100).toFixed(1)}%`);
       if (!r.hot) expect(cell.textContent).toBe('–');
       else if (r.hot.startUnknown) {
         expect(cell.textContent).toMatch(/^~\d{1,2}\/\d{1,2}$/);
