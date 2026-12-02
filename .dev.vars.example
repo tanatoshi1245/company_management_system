@@ -13,3 +13,5 @@ DEV_USER_EMAIL=preview@daijob.com
 # ALLOWED_EMAIL_DOMAINS=daijob.com
 # 個別に許可するメール（@partner.example のようにドメインも書ける）
 # ALLOWED_EMAILS=a@daijob.com,b@daijob.com
+# 月次レポート（/cs-deck）をローカルで出す（未設定だと、テスト環境 APP_ENV=staging だけ出る。docs/月次レポート.md §7）
+# CS_DECK_ENABLED=1

@@ -1,0 +1,23 @@
+/** 「ご契約内容のご提案」の文言（直すときはここだけ）。時期と内容の決め方は src/shared/csDeck/renewal.ts（Salesforce の契約更新商談の自動作成と同じ） */
+export const TEXT = {
+  kicker: 'ご契約内容のご提案',
+  lead: (to: string) => `現在のご契約は ${to} に満了します。同じ内容でのご更新をご提案します。`,
+  leadManual: '今後のご契約について、ご提案します。',
+  current: '現在のご契約',
+  proposal: 'ご更新のご提案',
+  rows: { plan: 'プラン', period: 'ご契約期間', scout: 'スカウト', jobs: '求人掲載', price: 'ご提案金額' },
+  planNone: '（未設定）',
+  same: '現在と同じ',
+  months: (n: number) => `${n} か月`,
+  scoutMonth: (n: string) => `月 ${n} 通`,
+  scoutContract: (n: string) => `契約期間で ${n} 通`,
+  jobs: (n: string) => `${n} 件`,
+  none: '–',
+  range: (a: string, b: string) => `${a} 〜 ${b}`,
+  rangeOpen: (a: string) => `${a} 〜`,
+  steps: { propose: 'ご提案・ご相談', apply: 'お申込みの目安', start: 'ご更新後のご契約開始' },
+  from: (d: string) => `${d} から`,
+  by: (d: string) => `${d} まで`,
+  on: (d: string) => d,
+  priceNote: '金額は税込',
+} as const;

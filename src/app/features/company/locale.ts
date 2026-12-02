@@ -23,6 +23,8 @@ const ja = {
   attrWhatScout: 'スカウトを送った',
   pieViewsTitle: '誰が求人を見ているか',
   pieScoutTitle: '誰にスカウトを送っているか',
+  /** 月次レポート（/cs-deck）への入口。出している環境だけ */
+  deckLink: '月次レポートを作る',
   jobs: {
     title: '求人の実績',
     help: (grain: string) =>
@@ -152,6 +154,7 @@ const en: typeof ja = {
   attrWhatScout: 'received scouts',
   pieViewsTitle: 'Who is viewing the jobs',
   pieScoutTitle: 'Who is being scouted',
+  deckLink: 'Create the monthly report',
   jobs: {
     title: 'Job posting results',
     help: (grain) =>

@@ -7,7 +7,7 @@ import { splitLangPath, withLangPath, type Lang } from '../shared/i18n/lang';
  * 英語ページは同じルートの先頭に `/en` を付けた URL（`/en/companies/123`）。useLocation は `/en` を外したパスと言語を返し、
  * navigate / Link は今の言語の接頭辞を自動で付ける（画面のコードは言語を意識せず `/companies/123` と書く）。
  */
-export type RouteKey = 'home' | 'company' | 'targets' | 'targetForm' | 'scoutUnused' | 'settings' | 'help';
+export type RouteKey = 'home' | 'company' | 'targets' | 'targetForm' | 'scoutUnused' | 'csDeck' | 'settings' | 'help';
 
 export interface PageProps {
   params: Record<string, string>;
@@ -28,7 +28,7 @@ function def(key: RouteKey, path: string): RouteDef {
   return { key, pattern: new RegExp(`^${re}/?$`), names };
 }
 
-export const ROUTES: RouteDef[] = [def('home', '/'), def('company', '/companies/:id'), def('targets', '/targets'), def('targetForm', '/targets/:id'), def('scoutUnused', '/scout-unused'), def('settings', '/settings'), def('help', '/help')];
+export const ROUTES: RouteDef[] = [def('home', '/'), def('company', '/companies/:id'), def('targets', '/targets'), def('targetForm', '/targets/:id'), def('scoutUnused', '/scout-unused'), def('csDeck', '/cs-deck'), def('settings', '/settings'), def('help', '/help')];
 
 export const PAGES: Record<RouteKey, LazyExoticComponent<ComponentType<PageProps>>> = {
   home: lazy(() => import('./features/home/HomePage')),
@@ -36,6 +36,7 @@ export const PAGES: Record<RouteKey, LazyExoticComponent<ComponentType<PageProps
   targets: lazy(() => import('./features/targets/TargetsListPage')),
   targetForm: lazy(() => import('./features/targets/TargetFormPage')),
   scoutUnused: lazy(() => import('./features/scoutUnused/ScoutUnusedPage')),
+  csDeck: lazy(() => import('./features/csDeck/CsDeckPage')),
   settings: lazy(() => import('./features/settings/SettingsPage')),
   help: lazy(() => import('./features/settings/HelpPage')),
 };

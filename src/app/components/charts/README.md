@@ -40,5 +40,6 @@ tests/app/*.test.tsx の描画テスト
 | 状態色（ペース・ヘルス） | `good / warn / bad` | 必ずラベル併記（`.dot` + 文字）。色だけで意味を伝えない |
 | 識別色（円グラフ 8 色）`PIE_COLORS` | `#2a78d6 #eb6834 #1baf7a #eda100 #e87ba4 #008300 #6250d6 #e34948`（dataviz スキルの参照パレット） | `node scripts/validate_palette.js "<8 色>" --mode light`: ALL CHECKS PASS（L 帯内、CVD 最悪 ΔE 9.1 (protan) / 5.8 (tritan)、通常視 19.6）。tritan が 6 未満の隣接ペアは構成比の直接ラベル + 2px の隙間 + 凡例で補う。9 件目以降は「その他」、(未入力) はグレー |
 | 識別色（2 系列の折れ線）`--cat-1 / --cat-2` | `#414AB2 #B8860B` | `node scripts/validate_palette.js "#414AB2,#B8860B" --mode light`: ALL CHECKS PASS（L 帯 0.43–0.77 内、CVD ΔE 31.8 (protan) / 26.9 (tritan)、通常視 ΔE 34.9、面との対比 ≥ 3:1）。凡例 + 最終点の直接ラベルで色だけに頼らない。`#232C95`（--seq-5）は L 帯の外で FAIL したので使わない |
+| 月次レポートのスライドの折れ線（1 系列）`DECK_LINE`（`features/csDeck/slides/_shared/charts.tsx`。2026-12-02） | `#3f43b0`（slide_creator の系列 1 番目） | `node scripts/validate_palette.js "#3f43b0" --mode light`: ALL CHECKS PASS（L 帯・彩度・面との対比 3:1 以上）。指標ごとに 1 枚のグラフ（1 系列・1 軸）なので、色で見分ける系列は無い。増減は ▲ / ▼ と数値で出す |
 
 ダークモードは v1 では未対応（`[data-theme='dark']` のトークンだけ残してある。対応時はダーク面で再検証する）。

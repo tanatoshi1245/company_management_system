@@ -19,6 +19,7 @@ BQ のデータは持たない。目標（company_targets）・企業設定（co
 | company_targets | PUT/DELETE `/api/companies/:id/targets/:month`, POST `…/copy`, POST `/api/targets/bulk-defaults` | `src/worker/d1/targetsRepo.ts` |
 | company_settings | PUT `/api/companies/:id/settings` | `settingsRepo.ts` |
 | scout_unused_entries | PUT / DELETE `/api/scout-unused/:companyId/:month`、POST `/api/scout-unused/sync` | `scoutUnusedRepo.ts` |
+| cs_decks（`0007_cs_decks.sql`。月次レポートの入力。企業 × 対象月で 1 行） | PUT `/api/companies/:id/cs-deck/:month` | `src/worker/csDeck/repo.ts` |
 | plan_target_defaults | PUT `/api/settings/plan-defaults` | `planDefaultsRepo.ts` |
 | audit_log | 上記すべて（本体と同じ `db.batch()`） | `auditRepo.ts` |
 | app_meta | POST `/api/admin/cache/bump` | `appMetaRepo.ts` |

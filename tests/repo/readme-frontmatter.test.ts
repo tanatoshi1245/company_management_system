@@ -6,7 +6,7 @@ import { join } from 'node:path';
  * 機能ごとのディレクトリには README.md（タグ付きフロントマター）を必ず置く（claude_analysis/00_セマンティックレイヤー/タグ体系.md）。
  * 後から見る人が「どのデータに依存しているか」をたどれるようにするため
  */
-const REQUIRED = ['src/app/features/home', 'src/app/features/company', 'src/app/features/targets', 'src/app/features/settings', 'src/app/features/scoutUnused', 'src/app/i18n', 'src/app/components/charts', 'src/worker/routes', 'src/worker/sql', 'src/shared', 'd1', 'bq'];
+const REQUIRED = ['src/app/features/csDeck', 'src/app/features/csDeck/slides', 'src/app/features/csDeck/pdf', 'src/shared/csDeck', 'src/worker/csDeck', 'src/app/features/home', 'src/app/features/company', 'src/app/features/targets', 'src/app/features/settings', 'src/app/features/scoutUnused', 'src/app/i18n', 'src/app/components/charts', 'src/worker/routes', 'src/worker/sql', 'src/shared', 'd1', 'bq'];
 
 function martDirs(): string[] {
   const root = join(process.cwd(), 'bq/marts');

@@ -1,4 +1,4 @@
-export type IconName = 'home' | 'target' | 'settings' | 'help' | 'search' | 'close' | 'arrowRight' | 'arrowLeft' | 'external' | 'copy' | 'history' | 'warning' | 'check' | 'chevronDown' | 'refresh' | 'logout' | 'edit' | 'filter';
+export type IconName = 'home' | 'target' | 'settings' | 'help' | 'search' | 'close' | 'arrowRight' | 'arrowLeft' | 'external' | 'copy' | 'history' | 'warning' | 'check' | 'chevronDown' | 'refresh' | 'logout' | 'edit' | 'filter' | 'slides';
 
 const PATHS: Record<IconName, string> = {
   home: 'M3 8.5 8 4l5 4.5V13H9.5V9.5h-3V13H3z',
@@ -19,6 +19,8 @@ const PATHS: Record<IconName, string> = {
   logout: 'M6 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6M10 11.5 13.5 8 10 4.5M13.5 8H6',
   edit: 'M10.5 2.5 13.5 5.5 6 13H3v-3zM9 4l3 3',
   filter: 'M2 3h12l-4.5 5.5V13L7 11.5V8.5z',
+  /** スライド（画面 + 脚） */
+  slides: 'M2.5 3h11v7.5h-11zM8 10.5V13M5.5 13h5M5 6h3.5M5 8h6',
 };
 
 /** 1.5px ストロークの線画アイコン（currentColor）。絵文字・アイコンフォントは使わない */

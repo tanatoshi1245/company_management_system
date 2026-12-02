@@ -35,6 +35,8 @@ export interface Env {
    * 'staging' のときは BigQuery への書き込み（スカウト未利用の MERGE）もしない（D1 にだけ保存する）
    */
   MART_ENV?: string;
+  /** 月次レポート（/cs-deck）を出すか。"1" = 出す / "0" = 出さない / 未設定 = テスト環境だけ出す（src/worker/csDeck/enabled.ts） */
+  CS_DECK_ENABLED?: string;
 }
 
 export function isMock(env: Env): boolean {

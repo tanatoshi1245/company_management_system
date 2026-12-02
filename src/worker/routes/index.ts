@@ -9,6 +9,7 @@ import { targetRoutes } from './targets';
 import { settingsRoutes } from './settings';
 import { adminRoutes } from './admin';
 import { scoutUnusedRoutes } from './scoutUnused';
+import { csDeckRoutes } from '../csDeck/routes';
 
 /** /api 配下。認証ミドルウェアは index.ts で先頭に掛けてあるので、ここに来るリクエストはすべてログイン済み */
 export const api = new Hono<AppEnv>();
@@ -20,5 +21,6 @@ api.route('/', companyRoutes);
 api.route('/', targetRoutes);
 api.route('/', settingsRoutes);
 api.route('/', scoutUnusedRoutes);
+api.route('/', csDeckRoutes);
 api.route('/', adminRoutes);
 api.all('*', (c) => c.json({ error: 'not found', code: 'notFound' }, 404));
