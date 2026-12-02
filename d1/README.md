@@ -12,7 +12,7 @@ status: active
 BQ のデータは持たない。目標（company_targets）・企業設定（company_settings: 担当上書き・枠の期間/上書き・メモ）・監査ログ（audit_log）・app_meta（cache_epoch）・プラン別既定目標（plan_target_defaults）・スカウト未利用の理由・補足（scout_unused_entries。正はここ、BigQuery `scout_unused_companies_monthly`（`match_method = 'app'` の行）へは MERGE で写し `bq_synced_at` で反映状態を持つ。2026-10-23 の `0003_scout_unused.sql`）・AI 機能の依頼と結果（ai_jobs。企業 × 機能ごとの履歴。2026-11-25 の `0004_ai_jobs.sql`。[docs/AI機能.md](../docs/AI機能.md)）・② スカウトの分析の要点の使い回し（ai_scout_insights）、3 つのモデルとプレイブックの版（ai_scout_models・ai_scout_model_versions）、文面の案とフィードバック・実績（ai_scout_drafts。選ばれた案は BigQuery へ写し `bq_synced_at` で反映状態を持つ）、検証・チューニングの実行の記録（ai_scout_tune_runs）（2026-11-27 の `0005_ai_scout.sql`）。
 
 ## 依存するデータ・スキーマ
-`migrations/0001_init.sql`, `0002_plan_defaults.sql`, `0003_scout_unused.sql`, `0004_ai_jobs.sql`, `0005_ai_scout.sql`（番号順に適用。0003・0004・0005 は audit_log の entity の CHECK を足すために audit_log を作り直す。0005 は 3 つのモデルの初版も入れる = `src/worker/ai/scout/models.ts` と同じ文）。ソースは画面からの入力（編集者メールはセッションから）。
+`migrations/0001_init.sql`, `0002_plan_defaults.sql`, `0003_scout_unused.sql`, `0004_ai_jobs.sql`, `0005_ai_scout.sql`, `0006_ai_session.sql`（`ai_jobs.context_json` = スカウト文面をセッションで作る方式で、セッションへ渡す内容を一時的に置く列。2026-12-02）（番号順に適用。0003・0004・0005 は audit_log の entity の CHECK を足すために audit_log を作り直す。0005 は 3 つのモデルの初版も入れる = `src/worker/ai/scout/models.ts` と同じ文）。ソースは画面からの入力（編集者メールはセッションから）。
 
 | テーブル | 書くルート | リポジトリ |
 |---|---|---|

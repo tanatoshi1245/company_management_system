@@ -7,6 +7,8 @@ import { todayJst } from '../../shared/calendar/periods';
 import { DATA_VERSION } from '../../shared/schema/common';
 import type { HealthResponse } from '../../shared/schema/me';
 import { vertexConfigured } from '../ai/vertex';
+import { aiFireDiagnostics } from '../ai/fire';
+import { scoutEngineOf } from '../ai/scout/session';
 
 export const healthRoutes = new Hono<AppEnv>();
 
@@ -24,7 +26,7 @@ healthRoutes.get('/health', (c) => {
     allowedDomains: Array.from(allow.domains),
     allowedEmailsCount: allow.emails.size,
     dataVersion: DATA_VERSION,
-    ai: { vertex: vertexConfigured(c.env), store: Boolean(c.env.CMS_DB), admins: parseAllowList(c.env.AI_ADMIN_EMAILS).emails.size },
+    ai: { vertex: vertexConfigured(c.env), store: Boolean(c.env.CMS_DB), admins: parseAllowList(c.env.AI_ADMIN_EMAILS).emails.size, engine: scoutEngineOf(c.env), session: aiFireDiagnostics(c.env) },
   };
   return c.json(body);
 });

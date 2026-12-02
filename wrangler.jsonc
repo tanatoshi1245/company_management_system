@@ -95,6 +95,10 @@
         // **テスト環境だけ AI を動かす**（2026-11-27 ユーザー指示: 求人 ID からのスカウト文面の作成を、テスト環境へ反映）。
         // 使えるのは「条件を指定」「求人 ID」の 2 つ。会員 ID から作る機能は閉じたまま
         "AI_ENABLED": "1",
+        // ② スカウト文面は、Claude Code のセッションで作る（2026-12-02 ユーザー指示。Vertex AI を使わない。docs/AI機能.md「セッションで作る方式」）。
+        // 発火の Secret（AI_ROUTINE_ID・AI_ROUTINE_TOKEN）が要る。セッションは staging ブランチの手順書と道具を使う
+        "AI_SCOUT_ENGINE": "session",
+        "AI_SESSION_BRANCH": "staging",
         "AI_SCOUT_MEMBER": "0",
         "APP_ENV": "staging",
         // テスト用マート（cms_stg_*）を読む。画面だけの変更を本番のマートで確かめたいときは "prod" にする

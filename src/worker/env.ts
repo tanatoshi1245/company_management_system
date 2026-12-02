@@ -41,6 +41,13 @@ export interface Env {
   AI_INSIGHT_ENGINE?: string;
   /** AI 機能の停止スイッチ。"1" のときだけ AI 機能が動く（既定は停止。src/worker/ai/enabled.ts） */
   AI_ENABLED?: string;
+  /** ② スカウト文面をどこで作るか: 'session' = Claude Code のセッション（発火 → セッションが作って返す。Vertex AI を使わない）/ それ以外 = Vertex AI（既定） */
+  AI_SCOUT_ENGINE?: string;
+  /** セッションの発火（claude.ai のスケジュールタスクの API トリガー）。Workers Secret。`trig_…` と、そのタスクのトークン */
+  AI_ROUTINE_ID?: string;
+  AI_ROUTINE_TOKEN?: string;
+  /** セッションが使う手順書と道具のあるブランチ（テスト環境 = staging。未設定 = 既定のブランチ） */
+  AI_SESSION_BRANCH?: string;
   /** AI 機能 ② スカウト: 会員 ID から作る機能。候補者の属性を AI へ渡すので、確認が済むまで閉じる。"1" のときだけ開く（既定は閉じる。src/worker/ai/enabled.ts の aiScoutMemberEnabled） */
   AI_SCOUT_MEMBER?: string;
   /** AI 機能: 管理者のメール（カンマ区切り）。モデルの作り方（プレイブック）を見て、検証・チューニングを実行できる人。未設定なら誰も管理者にならない */

@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node scripts/ai/context.mjs *)",
+      "Bash(node scripts/ai/submit.mjs *)",
+      "Bash(git fetch origin staging)",
+      "Bash(git checkout --detach origin/staging)",
+      "Edit(.ai-work/**)"
+    ]
+  }
+}

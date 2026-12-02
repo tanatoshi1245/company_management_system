@@ -12,6 +12,7 @@ import { makeScoutDataSource } from './ai/scout/bqDataSource';
 import { scheduledScoutTuning } from './ai/scout/service';
 import { errorResponse } from './lib/errors';
 import { aiEnabled } from './ai/enabled';
+import { aiHookRoutes } from './ai/hook';
 
 const app = new Hono<AppEnv>();
 
@@ -22,7 +23,9 @@ app.use('/api/*', sameOriginGuard);
 app.use('/api/*', requestLog);
 app.route('/auth', authRoutes);
 app.route('/api', api);
-// 以前の AI 機能のセッション用の入口（/hook/ai/*）は無くした。ログインの外の入口は /auth/ だけ。/hook/ は、ログイン済みでも 404（静的アセットへ落とさない）
+// AI 機能のセッションが使う入口（src/worker/ai/hook.ts。docs/AI機能.md「セッションで作る方式」）。authenticate は /hook/ を素通しするので、hook の側でジョブごとの合言葉を必ず確かめる。
+// /hook/ のほかのパスは 404（ログインの外にあるので、静的アセットへ落とさない）
+app.route('/hook/ai', aiHookRoutes);
 app.all('/hook/*', (c) => c.json({ error: 'not found', code: 'notFound' }, 404));
 app.onError(errorResponse);
 // それ以外は静的アセット（SPA）

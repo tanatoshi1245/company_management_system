@@ -82,7 +82,7 @@ export const AI_TEXT = {
 export const SCOUT_TEXT = {
   generating: '分析して 3 つの案を作っています（10〜30 秒）',
   filtersLegend: '送る相手の条件（指定すると、その条件の送信実績で分析します）',
-  emptyResult: (run: string) => `上で、何をもとに作るかを選び、入力して「${run}」を押すと、返信率の高い文面を分析して、3 つの案を作ります（10〜30 秒）。下の履歴からも開けます`,
+  emptyResult: (run: string, wait = '10〜30 秒') => `上で、何をもとに作るかを選び、入力して「${run}」を押すと、返信率の高い文面を分析して、3 つの案を作ります（${wait}）。下の履歴からも開けます`,
   /* 任意の設定（送る相手の条件・補足）。画面では畳んでおく */
   moreLegend: '任意の設定（送る相手の条件・補足）',
   moreNone: '指定なし。押すと開きます',
@@ -124,6 +124,10 @@ export const SCOUT_TEXT = {
   memberFilters: '分析対象は、この候補者の年齢層・経験職種の送信実績で絞り込みます',
   memberNoFilters: '絞り込みに使える属性が無いため、条件を付けずに分析します',
   runHint: '実行すると AI が動きます（十数秒）',
+  /* セッションで作る方式（Claude Code のセッションを立ち上げて作る。結果が返るまで待つ） */
+  runHintSession: '実行すると、Claude Code のセッションが立ち上がって文面を作ります（1〜数分。結果は自動で表示されます）',
+  startingSession: 'セッションを立ち上げています…',
+  waitSession: '1〜数分',
   needJob: '求人を確かめると実行できます',
   needMember: '候補者を確かめると実行できます',
   needJobMember: '求人と候補者を確かめると実行できます',
