@@ -213,7 +213,8 @@ describe('AI 機能の API（/api/ai/*・/api/companies/:id/ai/jobs）', () => {
     stubVertex();
     const mk = async (input: unknown) => AiCreateResponseSchema.parse(await (await api.post(`/api/companies/${id}/ai/jobs`, { kind: 'scout', input })).json()).job;
     const a = await mk(scoutReviewInput());
-    await new Promise((r) => setTimeout(r, 5));
+    // 2 件の作成日時を確実にずらす（テストの時計は 20ms 刻みで進む設定のことがあり、5ms では同じ時刻になって並びが決まらなかった）
+    await new Promise((r) => setTimeout(r, 45));
     const b = await mk(scoutInput());
     const listText = await (await api.get(`/api/ai/jobs?company=${id}&kind=scout`)).text();
     const list = AiJobListResponseSchema.parse(JSON.parse(listText));

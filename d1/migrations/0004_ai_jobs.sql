@@ -30,7 +30,8 @@ CREATE TABLE audit_log_v4 (
   at TEXT NOT NULL,
   actor_email TEXT NOT NULL,
   action TEXT NOT NULL CHECK (action IN ('create', 'update', 'delete')),
-  entity TEXT NOT NULL CHECK (entity IN ('company_targets', 'company_settings', 'plan_target_defaults', 'app_meta', 'scout_unused_entries', 'ai_jobs')),
+  -- cs_decks は月次レポート（0007_cs_decks.sql）。0007 を先に適用した D1（本番）へ後からこのファイルを適用しても、その行が残るように並べておく
+  entity TEXT NOT NULL CHECK (entity IN ('company_targets', 'company_settings', 'plan_target_defaults', 'app_meta', 'scout_unused_entries', 'ai_jobs', 'cs_decks')),
   entity_id TEXT NOT NULL,
   company_id INTEGER,
   before_json TEXT,
