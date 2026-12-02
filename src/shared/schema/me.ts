@@ -72,5 +72,7 @@ export interface HealthResponse {
   /** AI 機能（docs/AI機能.md）の設定の診断。vertex = Vertex AI を呼べる設定（鍵・生成モデルの ID）があるか、store = 保存先（D1）、admins = 管理者の人数。値は出さない */
   /** engine = ② スカウト文面をどこで作るか。session = セッションの発火の設定の形（値は出さない） */
   ai: { vertex: boolean; store: boolean; admins: number; engine: 'session' | 'vertex'; session: { store: boolean; routineId: 'missing' | 'ok' | 'unexpectedFormat'; routineToken: 'missing' | 'ok' | 'unexpectedFormat' } };
+  /** デプロイされているコミットの短い ID（src/shared/build.ts。秘密ではない） */
+  build: string;
 }
 type AuthMode = z.infer<typeof AuthModeSchema>;

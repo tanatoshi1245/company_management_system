@@ -12,6 +12,8 @@ describe('Worker API（モック）', () => {
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(JSON.parse(text)).toMatchObject({ ok: true, mock: true, bqKeyConfigured: true, d1Configured: false, authMode: 'mock', googleLoginConfigured: false, allowedDomains: ['daijob.com'], allowedEmailsCount: 0, dataVersion: DATA_VERSION });
+    // いま出ている版（コミットの短い ID。テストでは埋め込みが無いので 'dev'）
+    expect(JSON.parse(text).build).toBe('dev');
     expect(text).not.toContain('SECRET-VALUE');
     expect(text).not.toContain('BQ_SA_KEY');
     expect(text).not.toContain('envNames');
