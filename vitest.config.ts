@@ -9,6 +9,7 @@ export default defineConfig({
         test: {
           name: 'worker',
           environment: 'node',
+          setupFiles: ['tests/helpers/fixedClock.ts'],
           include: ['tests/worker/**/*.test.ts', 'tests/shared/**/*.test.ts', 'tests/repo/**/*.test.ts'],
         },
       },
@@ -17,6 +18,7 @@ export default defineConfig({
         test: {
           name: 'app',
           environment: 'jsdom',
+          setupFiles: ['tests/helpers/fixedClock.ts'],
           include: ['tests/app/**/*.test.tsx'],
         },
       },
