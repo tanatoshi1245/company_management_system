@@ -25,6 +25,9 @@ export interface AttributeBreakdown {
 }
 
 /** 選択期間（契約期間中・窓内の月）・選択アカウントの累積 */
+/** CV 率 = 応募件数 ÷ 閲覧件数（件数ベース）。閲覧が 0 件なら出さない（null） */
+export const cvRate = (apps: number, views: number): number | null => (views > 0 ? apps / views : null);
+
 export interface Totals {
   months: string[];
   fromMonth: string;

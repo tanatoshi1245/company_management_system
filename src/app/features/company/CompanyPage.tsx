@@ -12,7 +12,7 @@ import { AttributesResponseSchema, CompanyDetailResponseSchema, JobsResponseSche
 import { ApiError } from '../../lib/api';
 import { fmtMonthShort } from '../../../shared/calendar/periods';
 import { companyTypeLabel } from '../../../shared/i18n/labels';
-import { buildBreakdown, resolvePeriod, useCompanyModel, type CompanyTab } from './companyModel';
+import { buildBreakdown, cvRate, resolvePeriod, useCompanyModel, type CompanyTab } from './companyModel';
 import { CompanyHeader } from './components/CompanyHeader';
 import { CompanyFilterBar, type PeriodPatch } from './components/CompanyFilterBar';
 import { CompanyTabs } from './components/CompanyTabs';
@@ -103,6 +103,8 @@ export default function CompanyPage({ params }: PageProps) {
   }
   const d = res.data;
   const tt = model.totals;
+  // CV 率（応募件数 ÷ 閲覧件数）。週別 / 日別の読み込み中と、閲覧 0 件のときは出さない
+  const cvr = model.seriesPending ? null : cvRate(tt.apps, tt.views);
   const jobLabel = sel.job ? jobLabelOf(model.jobRow, sel.job) : null;
   const accountLabel = sel.account ? companyTypeLabel(sel.account) : '';
   const accountNote = sel.account ? t.accountNote(accountLabel) : '';
@@ -157,10 +159,12 @@ export default function CompanyPage({ params }: PageProps) {
             help={t.jobs.help(sel.grain)}
             lead={`${leadBase}${jobLabel ? t.leadJob(jobLabel) : ''}`}
             testId="summary-jobs"
+            cols="five"
             stats={[
               { key: 'jobs', label: t.jobs.stat.jobs, value: tt.jobsDistinct, unit: t.unit.count, zero: tt.jobsDistinct === 0 },
               { key: 'views', label: t.jobs.stat.views, value: tt.views, unit: t.unit.count, zero: tt.views === 0 && !model.seriesPending },
               { key: 'apps', label: t.jobs.stat.apps, value: tt.apps, unit: t.unit.count, zero: tt.apps === 0 && !model.seriesPending },
+              { key: 'cvr', label: t.jobs.stat.cvr, value: cvr, display: cvr === null ? undefined : (cvr * 100).toFixed(1), unit: '%', note: t.jobs.cvrNote(fmtInt(tt.apps), fmtInt(tt.views)) },
               { key: 'hiresApp', label: t.jobs.stat.hiresApp, value: tt.hiresApp, unit: t.unit.people },
             ]}
           />
