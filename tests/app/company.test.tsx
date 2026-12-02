@@ -5,7 +5,8 @@ import { clearResourceCache } from '../../src/app/lib/useResource';
 import { MockBqClient } from '../../src/worker/bq/mockClient';
 import { loadBoardCore, mergeBoard } from '../../src/worker/services/boardService';
 import { loadAttributes, loadCompanyCore, loadJobs, mergeCompanyDetail } from '../../src/worker/services/companyService';
-import { countJobs } from '../../src/app/features/company/companyModel';
+import { countJobs, cvRate } from '../../src/app/features/company/companyModel';
+import { fmtInt } from '../../src/app/lib/format';
 import { SELECTION_CARD_KEYS } from '../../src/shared/labels';
 import { mockRefreshLog } from '../../src/worker/bq/fixtures';
 import { addDays, monthOf, todayJst } from '../../src/shared/calendar/periods';
@@ -112,15 +113,22 @@ describe('企業詳細', () => {
     expect(tabs.map((t) => t.textContent)).toEqual(['求人の実績', 'スカウトの実績', '選考状況']);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(head.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // 求人の実績カード（掲載求人数 / 閲覧件数 / 応募件数 / 採用（応募経由））。スカウトのカードは別タブ
+    // 求人の実績カード（掲載求人数 / 閲覧件数 / 応募件数 / CV 率 / 採用（応募経由））。スカウトのカードは別タブ
     const jobs = screen.getByTestId('summary-jobs');
     expect(screen.queryByTestId('summary-scout')).toBeNull();
-    expect(Array.from(jobs.querySelectorAll('.stat .t')).map((e) => e.textContent)).toEqual(['掲載求人数', '閲覧件数', '応募件数', '採用（応募経由）']);
+    expect(Array.from(jobs.querySelectorAll('.stat .t')).map((e) => e.textContent)).toEqual(['掲載求人数', '閲覧件数', '応募件数', 'CV 率', '採用（応募経由）']);
     expect(jobs.textContent).not.toMatch(/閲覧人数|応募人数|重複排除/);
     const num = (el: Element, key: string) => Number(el.querySelector(`[data-stat=${key}] .v`)?.textContent?.replace(/[^\d]/g, ''));
     const inWindow = detail.monthly.filter((m) => m.month >= fromSel.value && m.month <= toSel.value);
     expect(num(jobs, 'views')).toBe(inWindow.reduce((a, m) => a + m.views, 0));
     expect(num(jobs, 'apps')).toBe(inWindow.reduce((a, m) => a + m.apps, 0));
+    // CV 率 = 応募件数 ÷ 閲覧件数（件数ベース。小数 1 桁）。応募件数の右
+    const viewsSum = inWindow.reduce((a, m) => a + m.views, 0);
+    const appsSum = inWindow.reduce((a, m) => a + m.apps, 0);
+    expect(viewsSum).toBeGreaterThan(0);
+    expect(jobs.querySelector('[data-stat=cvr] .v')?.textContent).toBe(`${((appsSum / viewsSum) * 100).toFixed(1)}%`);
+    expect(jobs.querySelector('[data-stat=cvr]')?.getAttribute('title')).toBe(`応募 ${fmtInt(appsSum)} 件 ÷ 閲覧 ${fmtInt(viewsSum)} 件`);
+    expect(jobs.querySelector('.stat-grid')?.className).toContain('five');
     expect(num(jobs, 'jobs')).toBe(countJobs(detail.jobs, fromSel.value, f.month, '', detail.meta.asOf));
     expect(document.querySelectorAll('.bullet').length).toBe(0);
     expect(screen.queryByRole('table', { name: '目標と実績' })).toBeNull();
@@ -184,13 +192,15 @@ describe('企業詳細', () => {
     const jobsApi = await loadJobs(f.client, c.id, fromSel.value, f.month, null, null);
     expect(jobsApi.rows.length).toBeGreaterThan(1);
     const table = await screen.findByRole('table', { name: '求人ごとの実績の表' });
-    expect(Array.from(table.querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['求人タイトル', '掲載期間', '更新日', '閲覧件数', '応募件数', 'Hot Job 期間']);
+    expect(Array.from(table.querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['求人タイトル', '掲載期間', '更新日', '閲覧件数', '応募件数', 'CV 率', 'Hot Job 期間']);
     const trs = Array.from(table.querySelectorAll('tbody tr'));
     expect(trs.length).toBe(jobsApi.rows.length);
     // Hot Job 期間: 開始日が分かる求人は「MM/DD ~ MM/DD」、開始日不明は「~MM/DD」だけ、無い求人と直接応募は –
     trs.forEach((tr, k) => {
       const r = jobsApi.rows[k];
-      const cell = tr.querySelectorAll('td')[5];
+      const cell = tr.querySelectorAll('td')[6];
+      // CV 率（応募件数の右）= その求人の 応募 ÷ 閲覧。閲覧 0 件と直接応募は –
+      expect(tr.querySelectorAll('td')[5].textContent).toBe(r.direct || r.views <= 0 ? '–' : `${((r.apps / r.views) * 100).toFixed(1)}%`);
       if (!r.hot) expect(cell.textContent).toBe('–');
       else if (r.hot.startUnknown) {
         expect(cell.textContent).toMatch(/^~\d{1,2}\/\d{1,2}$/);
@@ -384,6 +394,13 @@ describe('企業詳細', () => {
     fireEvent.click(within(seg).getByRole('button', { name: '送信' }));
     expect(total()).toBe(shown);
     expect(shown).toBeGreaterThan(0);
+  });
+
+  it('CV 率の式: 応募件数 ÷ 閲覧件数。閲覧 0 件は出さない（null）', () => {
+    expect(cvRate(12, 480)).toBeCloseTo(0.025);
+    expect(cvRate(0, 480)).toBe(0);
+    expect(cvRate(3, 0)).toBeNull();
+    expect(cvRate(0, 0)).toBeNull();
   });
 
   it('選考状況タブ: 面接調整中 → 採用 の 6 枚（期間の st06〜st11 の合計）。求人を選ぶとその求人の応募側だけ', async () => {

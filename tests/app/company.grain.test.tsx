@@ -98,6 +98,8 @@ describe('企業詳細: 期間の粒度（月別 / 週別 / 日別）・求人�
     const total = (k: 'views' | 'apps' | 'sent' | 'intReply') => series.buckets.reduce((a, b) => a + b[k], 0);
     await waitFor(() => expect(stat(screen.getByTestId('summary-jobs'), 'views')).toContain(fmtInt(total('views'))));
     expect(stat(screen.getByTestId('summary-jobs'), 'apps')).toContain(fmtInt(total('apps')));
+    // CV 率は、選んだ週の 応募 ÷ 閲覧（月別の値ではない）
+    expect(stat(screen.getByTestId('summary-jobs'), 'cvr')).toBe(total('views') > 0 ? `${((total('apps') / total('views')) * 100).toFixed(1)}%` : '–');
     // 開始週 / 終了週 のプルダウン（月のプルダウンは無い）
     expect((screen.getByLabelText('開始週') as HTMLSelectElement).value).toBe(r.dfrom);
     expect((screen.getByLabelText('終了週') as HTMLSelectElement).value).toBe(startOfWeek(r.dto));
@@ -233,7 +235,7 @@ describe('企業詳細: 期間の粒度（月別 / 週別 / 日別）・求人�
     expect(Array.from(grain.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Monthly', 'Weekly', 'Daily']);
     expect(screen.getByTestId('summary-jobs').textContent).toContain('Posted jobs');
     await waitFor(() => expect(screen.getByRole('table', { name: 'Table of results by job' })).toBeTruthy());
-    expect(Array.from(screen.getByRole('table', { name: 'Table of results by job' }).querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['Job title', 'Posting period', 'Updated', 'Views', 'Applications', 'Hot Job period']);
+    expect(Array.from(screen.getByRole('table', { name: 'Table of results by job' }).querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['Job title', 'Posting period', 'Updated', 'Views', 'Applications', 'CV rate', 'Hot Job period']);
     expect(screen.getByRole('button', { name: /Live only/ })).toBeTruthy();
     expect(document.querySelector('.breadcrumb a')?.textContent).toBe('Board');
     expect(document.querySelector('.breadcrumb a')?.getAttribute('href')).toMatch(/^\/en\?month=/);

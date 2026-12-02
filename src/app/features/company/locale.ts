@@ -26,8 +26,9 @@ const ja = {
   jobs: {
     title: '求人の実績',
     help: (grain: string) =>
-      `掲載求人数 = 選択期間に掲載期間が重なった求人の数（日英の重複は set_id で排除）。閲覧件数 = 求人の閲覧数、応募件数 = 応募数、採用 = 応募経由の採用。すべて選択期間の${grain === 'month' ? '月' : '日'}の合計（契約期間で切らない。開始を契約開始より前にすると前回の契約期間の実績も入る）。アカウント種別や求人を選ぶとその分だけ`,
-    stat: { jobs: '掲載求人数', views: '閲覧件数', apps: '応募件数', hiresApp: '採用（応募経由）' },
+      `掲載求人数 = 選択期間に掲載期間が重なった求人の数（日英の重複は set_id で排除）。閲覧件数 = 求人の閲覧数、応募件数 = 応募数、CV 率 = 応募件数 ÷ 閲覧件数（件数ベース。閲覧 0 件のときは「–」。企業への直接応募は求人の閲覧を通らないが応募件数には入る）、採用 = 応募経由の採用。件数はすべて選択期間の${grain === 'month' ? '月' : '日'}の合計（契約期間で切らない。開始を契約開始より前にすると前回の契約期間の実績も入る）。アカウント種別や求人を選ぶとその分だけ`,
+    stat: { jobs: '掲載求人数', views: '閲覧件数', apps: '応募件数', cvr: 'CV 率', hiresApp: '採用（応募経由）' },
+    cvrNote: (apps: string, views: string) => `応募 ${apps} 件 ÷ 閲覧 ${views} 件`,
   },
   scout: {
     title: 'スカウトの実績',
@@ -103,7 +104,7 @@ const ja = {
   },
   jobTable: {
     title: '求人ごとの実績',
-    help: '選択期間に閲覧か応募があった求人（日英のセットは 1 件。「企業への直接応募」は求人を指定しない応募）。閲覧件数の多い順。行を選ぶと、このタブのカード・推移・円グラフと選考状況がその求人の分になる（スカウトは求人に紐付かないので変わらない）。更新日 = 求人の最終更新日（日英のセットは新しい方）。「掲載中のみ」= 今日掲載されている求人だけに絞る。Hot Job 期間 = ホットジョブ（上位表示）の設定期間のうち直近 13 か月に掛かる最新の 1 つ（「開始 ~ 期限」。開始日は毎朝の観測の前日で、記録開始 2026-11-11 より前からの設定は開始日が分からないので「~期限」だけ。期限より前に外れていれば最後に観測した日まで。延長は新しい期限で 1 つにまとめる。マウスオーバーで詳細）',
+    help: '選択期間に閲覧か応募があった求人（日英のセットは 1 件。「企業への直接応募」は求人を指定しない応募）。閲覧件数の多い順。CV 率 = その求人の 応募件数 ÷ 閲覧件数（閲覧 0 件と直接応募は「–」）。行を選ぶと、このタブのカード・推移・円グラフと選考状況がその求人の分になる（スカウトは求人に紐付かないので変わらない）。更新日 = 求人の最終更新日（日英のセットは新しい方）。「掲載中のみ」= 今日掲載されている求人だけに絞る。Hot Job 期間 = ホットジョブ（上位表示）の設定期間のうち直近 13 か月に掛かる最新の 1 つ（「開始 ~ 期限」。開始日は毎朝の観測の前日で、記録開始 2026-11-11 より前からの設定は開始日が分からないので「~期限」だけ。期限より前に外れていれば最後に観測した日まで。延長は新しい期限で 1 つにまとめる。マウスオーバーで詳細）',
     countAll: (n: string) => `・${n} 件`,
     countShown: (all: string, shown: string) => `・${all} 件中 ${shown} 件`,
     searchPlaceholder: '求人タイトルで検索',
@@ -117,7 +118,7 @@ const ja = {
     errBq: '求人単位のデータを読めません。BigQuery の表 cms_company_job_monthly への読み取り権限（README の「次にユーザーが行う作業」8）が付くと表示されます',
     err: '求人単位のデータを取得できませんでした',
     tableAria: '求人ごとの実績の表',
-    col: { title: '求人タイトル', period: '掲載期間', updated: '更新日', views: '閲覧件数', apps: '応募件数', hot: 'Hot Job 期間' },
+    col: { title: '求人タイトル', period: '掲載期間', updated: '更新日', views: '閲覧件数', apps: '応募件数', cvr: 'CV 率', hot: 'Hot Job 期間' },
     live: '掲載中',
     emptySearch: (q: string) => `「${q}」に一致する求人はありません`,
     emptyLive: '掲載中の求人で、この期間に閲覧・応募のあったものはありません',
@@ -154,8 +155,9 @@ const en: typeof ja = {
   jobs: {
     title: 'Job posting results',
     help: (grain) =>
-      `Posted jobs = jobs whose posting period overlaps the selected period (Japanese/English pairs are counted once by set_id). Views = job views, Applications = applications, Hires = hires via applications. All are totals over the ${grain === 'month' ? 'months' : 'days'} in the selected period (not cut by the contract period; if you start before the contract start, results from the previous contract are included). Choosing an account type or a job narrows the numbers to it`,
-    stat: { jobs: 'Posted jobs', views: 'Views', apps: 'Applications', hiresApp: 'Hires (via application)' },
+      `Posted jobs = jobs whose posting period overlaps the selected period (Japanese/English pairs are counted once by set_id). Views = job views, Applications = applications, CV rate = applications ÷ views (by count; shown as "–" when there are no views; direct applications to the company do not pass through a job view but are counted in applications), Hires = hires via applications. The counts are totals over the ${grain === 'month' ? 'months' : 'days'} in the selected period (not cut by the contract period; if you start before the contract start, results from the previous contract are included). Choosing an account type or a job narrows the numbers to it`,
+    stat: { jobs: 'Posted jobs', views: 'Views', apps: 'Applications', cvr: 'CV rate', hiresApp: 'Hires (via application)' },
+    cvrNote: (apps, views) => `${apps} applications ÷ ${views} views`,
   },
   scout: {
     title: 'Scout results',
@@ -231,7 +233,7 @@ const en: typeof ja = {
   },
   jobTable: {
     title: 'Results by job',
-    help: 'Jobs with views or applications in the selected period (a Japanese/English pair counts once; "Direct application to the company" is an application without a specific job), sorted by views. Selecting a row narrows the cards, trend, pies and selection status on this tab to that job (scouts are not tied to jobs, so they do not change). Updated = the job\'s last update date (the newer one for a Japanese/English pair). "Live only" keeps only jobs that are posted today. Hot Job period = the latest Hot Job (top placement) setting that overlaps the last 13 months ("start ~ due date"; the start is the day before the morning observation, and settings that began before recording started on 2026-11-11 show only "~due date". If it was removed before the due date, the period ends on the last day it was observed. Extensions are merged into one with the new due date. Hover for details)',
+    help: 'Jobs with views or applications in the selected period (a Japanese/English pair counts once; "Direct application to the company" is an application without a specific job), sorted by views. CV rate = applications ÷ views for that job ("–" when there are no views and for direct applications). Selecting a row narrows the cards, trend, pies and selection status on this tab to that job (scouts are not tied to jobs, so they do not change). Updated = the job\'s last update date (the newer one for a Japanese/English pair). "Live only" keeps only jobs that are posted today. Hot Job period = the latest Hot Job (top placement) setting that overlaps the last 13 months ("start ~ due date"; the start is the day before the morning observation, and settings that began before recording started on 2026-11-11 show only "~due date". If it was removed before the due date, the period ends on the last day it was observed. Extensions are merged into one with the new due date. Hover for details)',
     countAll: (n) => ` · ${n} jobs`,
     countShown: (all, shown) => ` · ${shown} of ${all} jobs`,
     searchPlaceholder: 'Search job titles',
@@ -245,7 +247,7 @@ const en: typeof ja = {
     errBq: 'Cannot read job-level data. It will appear once read access to the BigQuery table cms_company_job_monthly is granted (README, "Next steps for the user", item 8)',
     err: 'Failed to load job-level data',
     tableAria: 'Table of results by job',
-    col: { title: 'Job title', period: 'Posting period', updated: 'Updated', views: 'Views', apps: 'Applications', hot: 'Hot Job period' },
+    col: { title: 'Job title', period: 'Posting period', updated: 'Updated', views: 'Views', apps: 'Applications', cvr: 'CV rate', hot: 'Hot Job period' },
     live: 'Live',
     emptySearch: (q) => `No jobs match "${q}"`,
     emptyLive: 'No live jobs had views or applications in this period',

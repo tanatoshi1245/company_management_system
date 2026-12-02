@@ -31,7 +31,10 @@
 /* 当月の実績（数値タイル） */
 .stat-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--s2); }
 .stat-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stat-grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .stat-grid.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 900px) { .stat-grid.five { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .stat-grid.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .stat-grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .stat-grid.six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* 企業詳細のタブ（ヘッダのカードの下。3 つを同じ幅で横並び） */
@@ -47,6 +50,8 @@
 table.data.jobs tbody tr { cursor: pointer; }
 table.data.jobs tbody tr:hover { background: var(--surface-low); }
 table.data.jobs tbody tr[aria-selected='true'] { background: var(--dj-gold-pale); }
+/* 右寄せの数値（CV 率）と、左寄せの Hot Job 期間が隣り合うので、間をあける */
+table.data.jobs th.hot, table.data.jobs td.hot { padding-left: var(--s6); }
 table.data.jobs td.title { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1100px) { .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .stat-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
