@@ -103,6 +103,8 @@ export type AiCreateResponse = z.infer<typeof AiCreateResponseSchema>;
 export const AiConfigResponseSchema = z.object({
   /** Vertex AI を呼べる設定（鍵・生成モデルの ID）があるか（名前は、以前のセッション方式のまま） */
   fireConfigured: z.boolean(),
+  /** ② スカウト文面をどこで作るか: session = Claude Code のセッション（結果が返るまで 1〜数分待つ）/ vertex = Vertex AI（その場で作る。既定） */
+  engine: z.enum(['session', 'vertex']).default('vertex'),
   /** 保存先（D1）があるか */
   storeConfigured: z.boolean(),
   /** 見本で動くか（サンプルデータ中 = BQ_MOCK=1）。true の間は Vertex AI を呼ばず、決まった見本を返す（仮の利用者でも実行できる） */

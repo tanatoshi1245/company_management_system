@@ -23,6 +23,8 @@ import { makeScoutDataSource } from './scout/bqDataSource';
 import { createScoutJob, mergeScoutEdited, withScoutFeedback } from './scout/service';
 import { ScoutRepo } from './scout/repo';
 import { scoutRoutes } from './scout/routes';
+import { aiFireConfigured } from './fire';
+import { scoutEngineOf } from './scout/session';
 
 /** AI 機能の API（/api の下。docs/AI機能.md の表）。認証と同一オリジンの確認は index.ts で先頭に掛けてある。② スカウトのフィードバック・モデルは scout/routes.ts */
 export const aiRoutes = new Hono<AppEnv>();
@@ -54,8 +56,9 @@ async function detailOf(c: Ctx, row: AiJobRow): Promise<AiJobDetail> {
 /** 設定の有無（真偽値だけ。Secret の値・名前は出さない） */
 aiRoutes.get('/ai/config', (c) => {
   const id = c.get('identity');
-  // fireConfigured = Vertex AI を呼べる設定があるか（以前は、セッションを立ち上げる設定の有無）
-  const body: AiConfigResponse = { fireConfigured: vertexConfigured(c.env), storeConfigured: Boolean(c.env.CMS_DB), sampleMode: isMock(c.env), canWrite: Boolean(id?.verified), admin: isAiAdmin(c.env, id), features: { ...AI_FEATURES, scoutMember: aiScoutMemberEnabled(c.env) } };
+  // fireConfigured = 文面を作れる設定があるか（セッションで作る方式 = 発火の設定、Vertex AI の方式 = Vertex AI を呼べる設定）
+  const engine = scoutEngineOf(c.env);
+  const body: AiConfigResponse = { fireConfigured: engine === 'session' ? aiFireConfigured(c.env) : vertexConfigured(c.env), engine, storeConfigured: Boolean(c.env.CMS_DB), sampleMode: isMock(c.env), canWrite: Boolean(id?.verified), admin: isAiAdmin(c.env, id), features: { ...AI_FEATURES, scoutMember: aiScoutMemberEnabled(c.env) } };
   return c.json(body, 200, NO_STORE);
 });
 
@@ -115,7 +118,7 @@ aiRoutes.post('/companies/:id/ai/jobs', async (c) => {
   if (!isMock(c.env) && !c.get('identity')?.verified) throw new AppError('readOnly', 403, '書き込みには Google ログインが必要です');
   const body = await parseJson(c, AiCreateBodySchema);
   if (!AI_FEATURES[body.kind] || body.kind !== 'scout') throw new AppError('notReady', 409, 'この機能は準備中です');
-  const res: AiCreateResponse = await createScoutJob({ env: c.env, client: clientOf(c), db: dbOf(c), identity: c.get('identity'), requestId: c.get('requestId'), now: new Date(), ctx: c.executionCtx, ds: makeScoutDataSource(c.env) }, id, body.input);
+  const res: AiCreateResponse = await createScoutJob({ env: c.env, client: clientOf(c), db: dbOf(c), identity: c.get('identity'), requestId: c.get('requestId'), now: new Date(), ctx: c.executionCtx, ds: makeScoutDataSource(c.env), origin: new URL(c.req.url).origin }, id, body.input);
   return c.json(res, 201, NO_STORE);
 });
 

@@ -117,6 +117,7 @@ export function ScoutForm({
   canRun,
   blockedReason,
   onRun,
+  engine = 'vertex',
 }: {
   purpose: ScoutPurpose;
   onPurpose: (p: ScoutPurpose) => void;
@@ -148,6 +149,8 @@ export function ScoutForm({
   /** 実行できない理由（ボタンの横に出す） */
   blockedReason: string | null;
   onRun: () => void;
+  /** どこで作るか（session = Claude Code のセッション。実行ボタンの横の説明が変わる） */
+  engine?: 'session' | 'vertex';
 }) {
   const uid = useId();
   const nFilters = countFilters(form.filters);
@@ -318,11 +321,11 @@ export function ScoutForm({
 
           <div className="ai-run">
             <Button type="submit" variant="primary" disabled={!canRun} loading={busy}>
-              {busy ? '作っています…' : SCOUT_RUN_LABEL[purpose]}
+              {busy ? (engine === 'session' ? SCOUT_TEXT.startingSession : '作っています…') : SCOUT_RUN_LABEL[purpose]}
             </Button>
             <span className="ai-run-note small">
               {blockedReason ? <span className="why">{blockedReason}</span> : null}
-              <span className="muted">{SCOUT_TEXT.runHint}</span>
+              <span className="muted">{engine === 'session' ? SCOUT_TEXT.runHintSession : SCOUT_TEXT.runHint}</span>
             </span>
           </div>
         </>

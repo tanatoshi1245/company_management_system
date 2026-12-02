@@ -257,6 +257,8 @@ export default function ScoutPage(_props: PageProps) {
     }
   };
 
+  /** どこで作るか（session = Claude Code のセッション。発火のあと、結果が返るまで数秒おきに読み直す = useAiWorkspace） */
+  const engine = ws.config?.engine ?? 'vertex';
   const showDrafts = url.tab === 'result' && !ws.busy && !ws.jobLoading && job?.status === 'done' && read.result !== null;
 
   return (
@@ -298,6 +300,7 @@ export default function ScoutPage(_props: PageProps) {
           canRun={canRun}
           blockedReason={blockedReason}
           onRun={run}
+          engine={engine}
         />
         </section>
         <div className="ai-col-result" ref={resultRef}>
@@ -310,7 +313,7 @@ export default function ScoutPage(_props: PageProps) {
             <div aria-label="結果" role="region" className="ai-result-body">
               {ws.busy ? (
                 <section className="card">
-                  <AiBusy message={SCOUT_TEXT.generating} since={ws.busySince} />
+                  <AiBusy message={engine === 'session' ? SCOUT_TEXT.startingSession : SCOUT_TEXT.generating} since={ws.busySince} />
                 </section>
               ) : ws.jobLoading ? (
                 <section className="card">
@@ -318,7 +321,7 @@ export default function ScoutPage(_props: PageProps) {
                 </section>
               ) : !job ? (
                 <section className="card">
-                  <EmptyState title="結果はここに出ます" body={SCOUT_TEXT.emptyResult(SCOUT_RUN_LABEL[purpose])} />
+                  <EmptyState title="結果はここに出ます" body={SCOUT_TEXT.emptyResult(SCOUT_RUN_LABEL[purpose], engine === 'session' ? SCOUT_TEXT.waitSession : undefined)} />
                 </section>
               ) : (
                 <>

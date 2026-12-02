@@ -18,6 +18,8 @@ import type { AiJobRow } from './repo';
 
 export type WaitCtx = { waitUntil(p: Promise<unknown>): void };
 export const EXPIRED_MESSAGE = '時間内に結果が返りませんでした（期限切れ）';
+/** 監査ログ・ログに残す、セッションの名前（セッションは Google ログインをしない。ジョブごとの合言葉で入る） */
+export const AI_SESSION_ACTOR = 'ai-session';
 
 /** いま使える機能（② スカウトだけ。③ 求人・① 分析レポートは準備中 = 依頼を受け付けない） */
 export const AI_FEATURES: Record<AiKind, boolean> = { scout: true, job: false, report: false };
@@ -75,8 +77,8 @@ export function parseJsonOrNull(s: string | null): unknown {
 }
 
 /**
- * 以前のセッション方式で running のまま残った行は、failed（期限切れ）として読む（D1 は書き換えない）。
- * いまの方式（Worker がその場で作る）では、running の行はできない
+ * running / queued のまま期限（合言葉の期限 = 発火から AI_JOB_TTL_MIN 分）を過ぎた行は、failed（期限切れ）として読む（D1 は書き換えない）。
+ * セッションで作る方式で、セッションが結果を返さなかったとき。Vertex AI の方式（Worker がその場で作る）では、running の行はできない
  */
 export function withExpiry(row: AiJobRow, now: Date): AiJobRow {
   if (row.status !== 'running' && row.status !== 'queued') return row;
@@ -89,9 +91,9 @@ export function toSummary(row: AiJobRow): AiJobSummary {
   return { id: row.id, kind: row.kind, companyId: String(row.company_id), status: row.status, title: row.title, summary: row.summary, error: row.error, createdBy: row.created_by, createdAt: row.created_at, completedAt: row.completed_at, edited: row.edited_json !== null, sample: row.sample === 1 };
 }
 
-/** sessionUrl は以前のセッション方式の項目（いまは常に null） */
+/** sessionUrl = セッションで作る方式のときの、セッションの URL（claude.ai のものだけを返す。Vertex AI の方式では null） */
 export function toDetail(row: AiJobRow, companyName: string): AiJobDetail {
-  return { ...toSummary(row), input: parseJsonOrNull(row.input_json), result: parseJsonOrNull(row.result_json), editedResult: parseJsonOrNull(row.edited_json), sessionUrl: null, companyName };
+  return { ...toSummary(row), input: parseJsonOrNull(row.input_json), result: parseJsonOrNull(row.result_json), editedResult: parseJsonOrNull(row.edited_json), sessionUrl: row.session_url && /^https:\/\/claude\.ai\//.test(row.session_url) ? row.session_url : null, companyName };
 }
 
 /** 文字列の中の社名・個人情報（メールアドレス・電話番号・選んだ企業の名前）。block のものだけを返す */
@@ -122,6 +124,8 @@ export interface AiDeps {
   requestId: string;
   now?: Date;
   ctx?: WaitCtx;
-  /** Vertex AI の呼び出しの差し替え（テスト用。既定は lib/safeFetch.ts） */
+  /** Vertex AI の呼び出し・セッションの発火の差し替え（テスト用。既定は lib/safeFetch.ts） */
   fetchImpl?: typeof fetch;
+  /** この Worker のオリジン（https://…）。セッションで作る方式で、セッションが結果を返す先の URL を作るのに使う */
+  origin?: string;
 }

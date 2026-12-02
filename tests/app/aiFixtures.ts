@@ -103,7 +103,7 @@ export function mockAiApi(opts: { config?: Partial<AiConfigResponse>; /** 会員
     calls: [],
     bodies: [],
     jobs: new Map((opts.jobs ?? []).map((j) => [j.id, j])),
-    config: { fireConfigured: true, storeConfigured: true, sampleMode: false, canWrite: true, admin: false, features: { scout: true, job: false, report: false, scoutMember: opts.scoutMember ?? false }, ...opts.config },
+    config: { fireConfigured: true, engine: 'vertex', storeConfigured: true, sampleMode: false, canWrite: true, admin: false, features: { scout: true, job: false, report: false, scoutMember: opts.scoutMember ?? false }, ...opts.config },
     scoutOptions: opts.scoutOptions ?? SCOUT_OPTIONS,
     scoutModels: opts.scoutModels ?? SCOUT_MODELS_VIEWER,
     scoutTune: SCOUT_TUNE,

@@ -64,3 +64,19 @@ status: active
 
 ## テスト
 `tests/worker/aiDisabled.test.ts`（停止スイッチ）、`tests/worker/ai.test.ts`（設定・検証・準備中・見本・履歴・ログインの外の入口が無いこと・Vertex AI の呼び出し）、`tests/worker/aiScout.test.ts`・`aiScoutTuning.test.ts`（② スカウト）
+
+## セッションで作る方式（2026-12-02〜。`AI_SCOUT_ENGINE = session`）
+
+② スカウト文面を、Vertex AI ではなく Claude Code のセッションで作る（docs/AI機能.md「セッションで作る方式」）。
+
+| ファイル | 役割 |
+|---|---|
+| `fire.ts` | セッションの発火（`api.anthropic.com` の `routines/<id>/fire`。Secret `AI_ROUTINE_ID`・`AI_ROUTINE_TOKEN`）。失敗の理由は HTTP の状態から作り、値は出さない |
+| `token.ts` | ジョブごとの合言葉（32 バイトの乱数。D1 にはハッシュだけ。比較は定数時間） |
+| `hook.ts` | セッションの入口 `/hook/ai/jobs/:id/{context,result}`。**Google ログインの外**にあり、合言葉（期限・running のときだけ）を確かめる。違えば一律 401 |
+| `scout/session.ts` | セッションへ渡す内容（`sessionContextBody`）と、返ってきた内容の検証・結果の組み立て（`finishScoutSession`） |
+| `../../shared/ai/fireText.ts` | 発火の文（job id・URL・合言葉・ブランチだけ。入力・求人・文面は入れない） |
+
+依存するデータ: 分析対象は `scout/bqDataSource.ts`（`dwh.cms_ai_*`）、保存は D1 `ai_jobs`（`context_json`・`token_hash`・`session_url`。`d1/migrations/0006_ai_session.sql`）と `ai_scout_drafts`。
+テスト: `tests/worker/aiScoutSession.test.ts`。セッション側の手順と道具は `ai/`・`scripts/ai/`。
+

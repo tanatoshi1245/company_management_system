@@ -40,6 +40,11 @@ import { getScoutInsight } from './insight';
 import { SCOUT_MODELS } from './models';
 import { ScoutRepo, type ScoutDraftRow } from './repo';
 import { scoutSample } from './sample';
+import { buildSessionStored, scoutEngineOf, SESSION_CONFIG_MESSAGE, SESSION_MEMBER_MESSAGE } from './session';
+import { aiFireConfigured, fireRoutine } from '../fire';
+import { hashToken, newToken } from '../token';
+import { buildAiFireText } from '../../../shared/ai/fireText';
+import { AI_JOB_TTL_MIN } from '../../../shared/ai/common';
 import { effectiveInput, jobSummaryOf, maskJob, maskJobText, memberSummaryOf, targetOf } from './target';
 import { activateNewVersion, countsKey, runScoutTuning, statsByVersion, statsOf, TUNE_SCHEDULE_LABEL, tuneNoteOf } from './tuning';
 
@@ -75,7 +80,7 @@ export const scoutTitleOf = (input: ScoutInput): string => {
 const basisLead = (input: ScoutInput): string =>
   input.basis === 'job' ? `求人 ${input.jobId} の内容をもとに、` : input.basis === 'member' ? `会員 ${input.memberId} の情報に沿って、` : input.basis === 'jobMember' ? `求人 ${input.jobId} の内容をもとに、会員 ${input.memberId} 向けに合わせて、` : '';
 
-function summaryOf(input: ScoutInput, r: Pick<ScoutResult, 'basis' | 'drafts'>): string {
+export function summaryOf(input: ScoutInput, r: Pick<ScoutResult, 'basis' | 'drafts'>): string {
   const b = r.basis;
   const pick = b.threshold === 'over10' ? '返信率 10% 超の文面' : '返信率の高い順の文面（10% 超は無し）';
   return `${basisLead(input)}${b.scopeLabel}の直近 1 年の送信実績から、${pick} ${b.templates} 件（返信率 ${b.ratePct ?? '-'}%。全体は ${b.overallRatePct ?? '-'}%）を分析し、${r.drafts.length} つのモデルで文面を${input.purpose === 'review' ? '添削' : '作成'}しました。`.slice(0, 300);
@@ -210,7 +215,9 @@ export async function createScoutJob(d: ScoutDeps, companyId: string, rawInput: 
   }
 
   if (!d.db) throw new AppError('storage', 503, '保存先（D1）が設定されていません。管理者に連絡してください');
-  if (!vertexConfigured(d.env)) throw new AppError('aiConfig', 503, AI_CONFIG_MESSAGE);
+  const session = scoutEngineOf(d.env) === 'session';
+  if (session && scoutBasisUsesMember(input.basis)) throw new AppError('badRequest', 400, SESSION_MEMBER_MESSAGE);
+  if (session ? !aiFireConfigured(d.env) : !vertexConfigured(d.env)) throw new AppError('aiConfig', 503, session ? SESSION_CONFIG_MESSAGE : AI_CONFIG_MESSAGE);
   const db = d.db;
   const repo = new ScoutRepo(db);
   const jobs = new AiJobsRepo(db);
@@ -224,6 +231,42 @@ export async function createScoutJob(d: ScoutDeps, companyId: string, rawInput: 
     logEvent('ai.create', { reqId: d.requestId, actor, jobId, kind: 'scout', companyId, basis: input.basis, sample: false, ok: false, ms: Date.now() - t0, ...extra });
     return { job: toDetail(rowOf({ status: 'failed', error: message.slice(0, 500) }), brief.name), fire: 'failed', fireMessage: message };
   };
+
+  // ---- セッションで作る方式（AI_SCOUT_ENGINE = session。Vertex AI を呼ばない）----
+  // 分析対象（返信率の高い文面）・求人の内容・3 つのモデルの作り方を D1 に置き、セッションを発火する。
+  // セッションが /hook/ai/jobs/:id/context で受け取り、文面を作って /hook/ai/jobs/:id/result へ返す（hook.ts）。画面は、結果が返るまで数秒おきに読み直す
+  if (session) {
+    try {
+      const benchmark = await d.ds.benchmark({ companyId, industry: input.industry, filters: input.filters, lang: input.lang });
+      if (!benchmark) return await fail(NO_BENCHMARK_MESSAGE, { reason: 'noBenchmark', engine: 'session' });
+      const [models, previous] = await Promise.all([repo.activeModels(), repo.lastChosen(companyId)]);
+      if (models.length === 0) throw new AppError('storage', 503, 'モデルの設定（D1 の ai_scout_models）がありません。d1/migrations/0005_ai_scout.sql を適用してください');
+      const token = newToken();
+      const expires = new Date(now.getTime() + AI_JOB_TTL_MIN * 60_000).toISOString();
+      const contextJson = JSON.stringify(buildSessionStored({ input, target, job, benchmark, models, previous }));
+      await db.batch([
+        jobs.insertSessionStmt({ id: jobId, kind: 'scout', companyId, title, input_json: inputJson, created_by: actor, at, tokenHash: await hashToken(token), tokenExpiresAt: expires, contextJson }),
+        new AuditRepo(db).insertStmt({ at, actor, action: 'create', entity: 'ai_jobs', entityId: jobId, companyId: Number(companyId), before: null, after: { kind: 'scout', title, status: 'queued', sample: false, basis: input.basis, engine: 'session' }, requestId: d.requestId }),
+      ]);
+      // 発火の文に入れるのは、ジョブの ID・受け取り先と返し先の URL・合言葉だけ（入力・求人・文面は入れない）
+      const fired = await fireRoutine(d.env, buildAiFireText({ jobId, kind: 'scout', hookBase: d.origin ?? '', token, now, branch: d.env.AI_SESSION_BRANCH ?? null }), d.fetchImpl);
+      const firedAt = new Date().toISOString();
+      if (!fired.ok) {
+        await db.batch([jobs.failStmt(jobId, fired.message, firedAt)]);
+        logEvent('ai.create', { reqId: d.requestId, actor, jobId, kind: 'scout', companyId, basis: input.basis, sample: false, ok: false, engine: 'session', reason: 'fire', fireStatus: fired.status, ms: Date.now() - t0 });
+        return { job: toDetail(rowOf({ status: 'failed', error: fired.message.slice(0, 500) }), brief.name), fire: 'failed', fireMessage: fired.message };
+      }
+      await db.batch([jobs.markFiredStmt(jobId, fired.sessionUrl, firedAt)]);
+      logEvent('ai.create', { reqId: d.requestId, actor, jobId, kind: 'scout', companyId, basis: input.basis, sample: false, ok: true, engine: 'session', fired: true, ms: Date.now() - t0 });
+      return { job: toDetail(rowOf({ status: 'running', session_url: fired.sessionUrl, fired_at: firedAt, token_expires_at: expires, completed_at: null }), brief.name), fire: 'sent', fireMessage: null };
+    } catch (e) {
+      if (e instanceof AppError) throw e;
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/no such table|no such column/i.test(msg)) throw e;
+      console.error(e);
+      return await fail(DATA_ERROR_MESSAGE, { reason: 'data', engine: 'session' });
+    }
+  }
 
   try {
     const benchmark = await d.ds.benchmark({ companyId, industry: input.industry, filters: input.filters, lang: input.lang });

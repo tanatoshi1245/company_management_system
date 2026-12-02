@@ -65,12 +65,12 @@ describe('AI 機能の API（/api/ai/*・/api/companies/:id/ai/jobs）', () => {
     const res = await api.get('/api/ai/config');
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const text = await res.text();
-    expect(AiConfigResponseSchema.parse(JSON.parse(text))).toEqual({ fireConfigured: true, storeConfigured: true, sampleMode: false, canWrite: true, admin: false, features: { scout: true, job: false, report: false, scoutMember: false } });
+    expect(AiConfigResponseSchema.parse(JSON.parse(text))).toEqual({ fireConfigured: true, engine: 'vertex', storeConfigured: true, sampleMode: false, canWrite: true, admin: false, features: { scout: true, job: false, report: false, scoutMember: false } });
     expect(text).not.toContain('private_key');
     expect(text).not.toContain(ENGINES.a);
     expect(AiConfigResponseSchema.parse(await (await api.get('/api/ai/config', adminCookie)).json()).admin).toBe(true);
     const health = await (await api.get('/api/health')).text();
-    expect(JSON.parse(health).ai).toEqual({ vertex: true, store: true, admins: 1 });
+    expect(JSON.parse(health).ai).toEqual({ vertex: true, store: true, admins: 1, engine: 'vertex', session: { store: true, routineId: 'missing', routineToken: 'missing' } });
     expect(health).not.toContain('PRIVATE KEY');
     expect(health).not.toContain(ENGINES.insight);
     // 鍵は BQ_SA_KEY でもよい。生成モデルの ID が 1 つでも欠ける・形が違うと「設定なし」
@@ -82,7 +82,7 @@ describe('AI 機能の API（/api/ai/*・/api/companies/:id/ai/jobs）', () => {
     expect(scoutEngines(env)).toEqual({ a: ENGINES.a, b: ENGINES.b, c: ENGINES.c });
     env = { ...baseEnv };
     expect(AiConfigResponseSchema.parse(await (await api.get('/api/ai/config', '')).json())).toMatchObject({ fireConfigured: false, storeConfigured: false, sampleMode: true, canWrite: false, admin: false });
-    expect(JSON.parse(await (await api.get('/api/health', '')).text()).ai).toEqual({ vertex: false, store: false, admins: 0 });
+    expect(JSON.parse(await (await api.get('/api/health', '')).text()).ai).toEqual({ vertex: false, store: false, admins: 0, engine: 'vertex', session: { store: false, routineId: 'missing', routineToken: 'missing' } });
   });
 
   it('企業の選択肢と、企業を選んだときの初期値（業界・掲載職種・求人・選択肢）。無い企業は 404', async () => {
@@ -184,15 +184,19 @@ describe('AI 機能の API（/api/ai/*・/api/companies/:id/ai/jobs）', () => {
     expect((await api.post('/api/ai/scout/tune', {}, '')).status).toBe(401);
   });
 
-  it('ログインの外の入口が無い: /hook/ は未ログインで 401、ログイン済みでも 404（以前のセッション用の入口は無い）', async () => {
+  it('ログインの外の入口は /hook/ai だけで、合言葉が合わなければ（ログイン済みでも）一律 401。ほかの /hook/ は 404', async () => {
     const hook = (path: string, c: string, method = 'GET') => app.fetch(new Request(`http://x${path}`, { method, headers: { ...(c ? { cookie: c } : {}), authorization: `Bearer ${'f'.repeat(64)}`, 'content-type': 'application/json' }, ...(method === 'POST' ? { body: '{}' } : {}) }), env, ctx);
     expect((await hook('/hook/ai/jobs/abcdefghij0123456789/context', '')).status).toBe(401);
     expect((await hook('/hook/ai/jobs/abcdefghij0123456789/result', '', 'POST')).status).toBe(401);
-    expect((await hook('/hook/ai/jobs/abcdefghij0123456789/context', cookie)).status).toBe(404);
-    expect((await hook('/hook/ai/jobs/abcdefghij0123456789/result', cookie, 'POST')).status).toBe(404);
+    // セッションの入口（hook.ts）は、ログインではなくジョブごとの合言葉で確かめる。無いジョブ・違う合言葉は、ログイン済みでも 401（理由を返さない）
+    expect((await hook('/hook/ai/jobs/abcdefghij0123456789/context', cookie)).status).toBe(401);
+    expect((await hook('/hook/ai/jobs/abcdefghij0123456789/result', cookie, 'POST')).status).toBe(401);
+    expect((await hook('/hook/ai/jobs/abcdefghij0123456789/other', cookie)).status).toBe(404);
+    expect((await hook('/hook/other', cookie)).status).toBe(404);
     expect((await api.post('/api/ai/jobs/abcdefghij0123456789/fire', {})).status).toBe(404);
     expect(ALLOWED_HOSTS.has('aiplatform.googleapis.com')).toBe(true);
-    expect(ALLOWED_HOSTS.has('api.anthropic.com')).toBe(false);
+    // セッションの発火（セッションで作る方式）の宛先
+    expect(ALLOWED_HOSTS.has('api.anthropic.com')).toBe(true);
   });
 
   it('D1 が無い: 作成は 503、一覧は空、1 件は 404、モデルは初版だけ', async () => {
