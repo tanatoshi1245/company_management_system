@@ -247,6 +247,10 @@ describe('AiPageHeader・AiJobStatus・PiiNotice・CopyButton', () => {
     expect(screen.getByText(AI_TEXT.readOnly)).toBeTruthy();
     rerender(<AiPageHeader kind="job" config={{ ...cfg, fireConfigured: false }} />);
     expect(screen.getByText(AI_TEXT.fireMissing)).toBeTruthy();
+    // セッションで作る方式のときは、足りない設定（発火の Secret）の名前を出す
+    rerender(<AiPageHeader kind="scout" config={{ ...cfg, engine: 'session', fireConfigured: false }} />);
+    expect(screen.getByText(AI_TEXT.fireMissingSession)).toBeTruthy();
+    expect(screen.queryByText(AI_TEXT.fireMissing)).toBeNull();
   });
 
   it('running = 作成中の文と経過時間、failed（と queued）= 理由と「もう一度作る」、done の見本 = 印、セッションの URL = リンク。AiBusy = 実行中の文と経過', () => {

@@ -11,7 +11,7 @@ export function AiPageHeader({ kind, config }: { kind: AiKind; config: AiConfigR
       <PageHeader title={AI_KIND_LABEL[kind]} context={AI_KIND_DESCRIPTION[kind]} />
       {config?.sampleMode ? <Notice tone="info">{AI_TEXT.sampleMode}</Notice> : null}
       {config && !config.canWrite && !config.sampleMode ? <Notice tone="warn">{AI_TEXT.readOnly}</Notice> : null}
-      {config && !config.fireConfigured && !config.sampleMode ? <Notice tone="warn">{AI_TEXT.fireMissing}</Notice> : null}
+      {config && !config.fireConfigured && !config.sampleMode ? <Notice tone="warn">{config.engine === 'session' ? AI_TEXT.fireMissingSession : AI_TEXT.fireMissing}</Notice> : null}
     </>
   );
 }

@@ -57,9 +57,12 @@ export const AI_STATUS_LABEL: Record<AiStatus, string> = { queued: '未作成', 
 
 /** 画面の文言（3 機能で共通） */
 export const AI_TEXT = {
-  sampleMode: 'サンプルデータのため、Vertex AI は呼ばず見本を表示します',
+  /** Worker の変数 BQ_MOCK が 1 のときに出す（どちらの方式でも AI は動かない） */
+  sampleMode: 'サンプルデータの表示中（Worker の変数 BQ_MOCK が 1）のため、AI は動かさず見本を表示します。実データで作るには BQ_MOCK を 0 にします',
   readOnly: '閲覧のみ（Google ログインが必要）',
   fireMissing: 'Vertex AI を呼ぶ設定がまだありません（docs/AI機能.md）',
+  /** セッションで作る方式（AI_SCOUT_ENGINE = session）で、発火の Secret が無いとき */
+  fireMissingSession: 'セッションを立ち上げる設定（Secret AI_ROUTINE_ID・AI_ROUTINE_TOKEN）がまだありません（docs/AI機能.md「セッションで作る方式」）',
   storeMissing: '結果の保存先がまだありません（docs/AI機能.md）',
   running: '作成中です（このページを開いたままお待ちください）',
   failed: '作成できませんでした',

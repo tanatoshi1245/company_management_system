@@ -219,6 +219,7 @@ Worker（src/worker/ai/hook.ts）: 合言葉と形を確かめる → 企業名�
 
 | 症状 | 原因と対処 |
 |---|---|
+| 画面の上に「サンプルデータの表示中（Worker の変数 BQ_MOCK が 1）のため、AI は動かさず見本を表示します」と出る | 見ている Worker の変数 `BQ_MOCK` が `1`（サンプルデータ）。このときは、どちらの方式でも AI は動かず、見本が出る。テスト環境の Worker の **Settings → Variables and Secrets** で `BQ_MOCK` を `0` にして Deploy する（`wrangler.jsonc` の `env.staging` は `0` だが、`keep_vars` のため画面側の値が残ることがある）。Secret `BQ_SA_KEY` が無いと実データを読めない。プレビューの URL（作業ブランチのビルド）は常にサンプルデータ |
 | 「AI 機能の設定（セッションの発火）が完了していません」 | Secret `AI_ROUTINE_ID`・`AI_ROUTINE_TOKEN` が無い |
 | 「セッションを立ち上げられませんでした（HTTP 401 / 404）」 | トークン・タスクの ID が違う。貼り直す（トークンは作り直すと前のものが無効になる） |
 | 作成中のまま進まない → 期限切れ | セッションが Worker に届いていない（環境のネットワークの許可に Worker のホストが無い）か、セッションが確認待ちで止まっている。claude.ai のセッションを開いて確かめる |
