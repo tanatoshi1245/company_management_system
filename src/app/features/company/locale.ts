@@ -26,8 +26,9 @@ const ja = {
   jobs: {
     title: '求人の実績',
     help: (grain: string) =>
-      `掲載求人数 = 選択期間に掲載期間が重なった求人の数（日英の重複は set_id で排除）。閲覧件数 = 求人の閲覧数、応募件数 = 応募数、採用 = 応募経由の採用。すべて選択期間の${grain === 'month' ? '月' : '日'}の合計（契約期間で切らない。開始を契約開始より前にすると前回の契約期間の実績も入る）。アカウント種別や求人を選ぶとその分だけ`,
-    stat: { jobs: '掲載求人数', views: '閲覧件数', apps: '応募件数', hiresApp: '採用（応募経由）' },
+      `掲載求人数 = 選択期間に掲載期間が重なった求人の数（日英の重複は set_id で排除）。閲覧件数 = 求人の閲覧数、応募件数 = 応募数、CV 率 = 応募件数 ÷ 閲覧件数（件数ベース。閲覧 0 件のときは「–」。企業への直接応募は求人の閲覧を通らないが応募件数には入る）、採用 = 応募経由の採用。件数はすべて選択期間の${grain === 'month' ? '月' : '日'}の合計（契約期間で切らない。開始を契約開始より前にすると前回の契約期間の実績も入る）。アカウント種別や求人を選ぶとその分だけ`,
+    stat: { jobs: '掲載求人数', views: '閲覧件数', apps: '応募件数', cvr: 'CV 率', hiresApp: '採用（応募経由）' },
+    cvrNote: (apps: string, views: string) => `応募 ${apps} 件 ÷ 閲覧 ${views} 件`,
   },
   scout: {
     title: 'スカウトの実績',
@@ -154,8 +155,9 @@ const en: typeof ja = {
   jobs: {
     title: 'Job posting results',
     help: (grain) =>
-      `Posted jobs = jobs whose posting period overlaps the selected period (Japanese/English pairs are counted once by set_id). Views = job views, Applications = applications, Hires = hires via applications. All are totals over the ${grain === 'month' ? 'months' : 'days'} in the selected period (not cut by the contract period; if you start before the contract start, results from the previous contract are included). Choosing an account type or a job narrows the numbers to it`,
-    stat: { jobs: 'Posted jobs', views: 'Views', apps: 'Applications', hiresApp: 'Hires (via application)' },
+      `Posted jobs = jobs whose posting period overlaps the selected period (Japanese/English pairs are counted once by set_id). Views = job views, Applications = applications, CV rate = applications ÷ views (by count; shown as "–" when there are no views; direct applications to the company do not pass through a job view but are counted in applications), Hires = hires via applications. The counts are totals over the ${grain === 'month' ? 'months' : 'days'} in the selected period (not cut by the contract period; if you start before the contract start, results from the previous contract are included). Choosing an account type or a job narrows the numbers to it`,
+    stat: { jobs: 'Posted jobs', views: 'Views', apps: 'Applications', cvr: 'CV rate', hiresApp: 'Hires (via application)' },
+    cvrNote: (apps, views) => `${apps} applications ÷ ${views} views`,
   },
   scout: {
     title: 'Scout results',
