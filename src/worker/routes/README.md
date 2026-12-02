@@ -23,6 +23,7 @@ status: active
 | GET /api/companies/:id/jobs | session | ?from&to（同上）, ?account=, ?job=, ?refresh=1 | 求人ごとの期間集計（`JobsResponse`。閲覧の多い順。行に求人の条件 `cond` と Hot Job 期間 `hot`（直接応募は null）。job 指定でその求人の月次も。Cache API）。表への権限が無ければ 502（code: bq） | cms_company_job_monthly |
 | GET /api/companies/:id/series | session | ?from=YYYY-MM-DD&to=YYYY-MM-DD（窓の最初の月の 1 日〜今日、from <= to）, ?grain=day\|week（day は最大 93 日）, ?account=, ?job=, ?refresh=1 | 週別 / 日別の実績（`SeriesResponse`。連続のバケツ・0 埋め。週は月曜始まり。job 指定で 閲覧 / 応募 / 選考ステータスがその求人の分） | cms_company_daily, cms_company_job_daily（2026-11-30〜） |
 | GET /api/scout-unused/stats | session | — | スカウト未利用の集計（`ScoutUnusedStatsResponse`。月 × 理由 × CS 担当 × 企業種別 × 契約プラン の企業数。2024-05 以降） | cms_scout_unused_monthly, cms_company_master + D1 scout_unused_entries（最新の登録を重ねる。2026-11-30〜） |
+| GET / PUT /api/companies/:id/cs-deck/:month | session / verified | D1 `cs_decks` | 月次レポートの入力（ルートは `src/worker/csDeck/routes.ts`。出していない環境では 404。[docs/月次レポート.md](../../../docs/月次レポート.md)） |
 | GET /api/targets | session | ?month= | 月の目標（全企業、D1 のみ） | D1 company_targets |
 | GET /api/companies/:id/targets | session | ?from=&to=（既定 −13〜+12 か月） | 企業の目標 | D1 company_targets |
 | GET /api/companies/:id/targets/history | session | ?limit=（≤200） | 監査ログ | D1 audit_log |

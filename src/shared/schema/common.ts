@@ -11,8 +11,9 @@ import { isYmd } from '../calendar/periods';
  *   25: AI 機能（docs/AI機能.md）。/api/meta に stage、/api/health に ai（設定の有無）を追加（2026-11-25）
  *   26（staging だけ。AI 機能の 25 と重ならないように）: 企業種別・契約体系を企業種別マスター（働くDB の契約）基準に（company.type の値が変わる企業あり、contractKind に internal、contractPlan / contractSrc / contractSrcDate / service を追加）、
  *       求人の行に updatedOn / live、週別 / 日別（/series、属性・求人 API の日付指定）、スカウト未利用の集計（/scout-unused/stats）（2026-11-30）
+ *   27: /api/meta に csDeck（月次レポートを出しているか）、/api/health に build（出ている版）を追加。月次レポートの入力の保存（/api/companies/:id/cs-deck/:month）（2026-12-02）
  */
-export const DATA_VERSION = 26;
+export const DATA_VERSION = 27;
 
 export const MonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'YYYY-MM で指定してください');
 export const YmdSchema = z.string().refine((s) => isYmd(s), 'YYYY-MM-DD で指定してください');

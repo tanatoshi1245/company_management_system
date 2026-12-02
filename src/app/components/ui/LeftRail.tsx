@@ -9,10 +9,12 @@ import { AI_KIND_LABEL } from '../../../shared/ai/common';
 import { getCompanyView, type CompanyView } from '../../lib/companyView';
 import { BUILD_ID } from '../../../shared/build';
 
-const NAV: { key: RouteKey[]; to: string; label: 'board' | 'scoutUnused'; icon: IconName }[] = [
+const NAV: { key: RouteKey[]; to: string; label: 'board' | 'scoutUnused' | 'csDeck'; icon: IconName; when?: (meta: MetaResponse | null) => boolean }[] = [
   { key: ['home', 'company'], to: '/', label: 'board', icon: 'home' },
   // 目標（/targets）と 設定（/settings）は 2026-10-27 からメニューに出さない（ページとルートは残す。URL 直打ちで開ける）
   { key: ['scoutUnused'], to: '/scout-unused', label: 'scoutUnused', icon: 'edit' },
+  // 月次レポート（スライド作成）は、出している環境だけ（/api/meta の csDeck。2026-12-02〜はテスト環境だけ）
+  { key: ['csDeck'], to: '/cs-deck', label: 'csDeck', icon: 'slides', when: (meta) => meta?.csDeck === true },
 ];
 const LANG_LABEL: Record<Lang, string> = { ja: '日本語', en: 'English' };
 
@@ -82,7 +84,7 @@ export function LeftRail({ me, meta, active }: { me: MeResponse | null; meta: Me
         </div>
       </div>
       <nav className="rail-nav" aria-label={t.nav.main}>
-        {NAV.map((n) => (
+        {NAV.filter((n) => !n.when || n.when(meta)).map((n) => (
           <Link key={n.to} to={n.to} aria-current={active && n.key.includes(active) ? 'page' : undefined}>
             <Icon name={n.icon} />
             {t.nav[n.label]}

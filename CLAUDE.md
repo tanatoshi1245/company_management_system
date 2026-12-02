@@ -53,6 +53,7 @@
 | やりたいこと | 場所 |
 |---|---|
 | テスト環境に出す / 本番に出す | [`docs/リリースフロー.md`](./docs/リリースフロー.md) |
+| 月次レポート（CS 向けのスライド作成。`/cs-deck`。テスト環境だけ）のスライドを直す・足す | [`docs/月次レポート.md`](./docs/月次レポート.md) → `src/app/features/csDeck/slides/README.md`（1 枚 = 1 フォルダ。文言は `text.ts`）。候補の規則 = `src/shared/csDeck/insights.ts`、契約のご提案 = `renewal.ts`（Salesforce の Flow と同じロジック。片方だけ変えない） |
 | 画面の文言（日本語 / 英語） | 各 feature の `locale.ts`、共通は `src/app/i18n/common.ts`、値の英訳は `src/shared/i18n/values.ts` |
 | ボードの列・指標を足す | `src/shared/metrics/definitions.ts` → `bq/marts/scheduled_query.sql`（列）→ `src/worker/sql/companyMonthly.ts` → `src/shared/schema/board.ts` → `features/home/components/CompanyBoard.tsx` |
 | 判定の閾値 | `src/shared/metrics/{pace,heatmap,health}.ts` |

@@ -5,7 +5,7 @@ import { useSession } from '../../lib/session';
 import { useResource } from '../../lib/useResource';
 import { useUrlState } from '../../lib/urlState';
 import { setCompanyView } from '../../lib/companyView';
-import { navigate } from '../../router';
+import { Link, navigate } from '../../router';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Notice } from '../../components/ui/Notice';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -143,6 +143,11 @@ export default function CompanyPage({ params }: PageProps) {
   return (
     <div className={res.refreshing ? 'visually-dim' : ''}>
       <CompanyHeader d={d} />
+      {meta?.csDeck ? (
+        <p className="co-deck-link">
+          <Link to={`/cs-deck?company=${id}`}>{t.deckLink}</Link>
+        </p>
+      ) : null}
       <CompanyFilterBar
         d={d}
         sel={sel}

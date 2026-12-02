@@ -17,3 +17,5 @@ DEV_USER_EMAIL=preview@daijob.com
 # AI_ENABLED=1
 # ② スカウトの、会員 ID から作る 2 つの作り方を開ける（既定は閉じる。候補者の属性を AI へ渡すので、ユーザーの確認が済むまで開けない）
 # AI_SCOUT_MEMBER=1
+# 月次レポート（/cs-deck）をローカルで出す（未設定だと、テスト環境 APP_ENV=staging だけ出る。docs/月次レポート.md §7）
+# CS_DECK_ENABLED=1

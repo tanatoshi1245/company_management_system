@@ -38,6 +38,7 @@
     "AI_ENABLED": "0",
     // 会員 ID から作る機能（候補者の属性を AI へ渡す）。確認が済むまで閉じる
     "AI_SCOUT_MEMBER": "0",
+    // 月次レポート（/cs-deck）は、変数 CS_DECK_ENABLED が未設定ならテスト環境（APP_ENV = staging）だけに出る。本番へ出すときに "CS_DECK_ENABLED": "1" を足す（docs/月次レポート.md §7）
     "APP_ENV": "production"
   },
   // 非本番ブランチ（PR）の Workers Builds は `wrangler preview` で動き、この previews ブロックが無いと失敗する。

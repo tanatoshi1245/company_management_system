@@ -10,6 +10,7 @@ import type { MetaResponse } from '../../shared/schema/me';
 import { CAVEATS } from '../../shared/caveats';
 import { aiEnabled } from '../ai/enabled';
 import { martEnvOf } from '../../shared/marts';
+import { csDeckEnabled } from '../csDeck/enabled';
 
 export const metaRoutes = new Hono<AppEnv>();
 
@@ -39,6 +40,7 @@ metaRoutes.get('/meta', async (c) => {
     ai: aiEnabled(c.env),
     appEnv: c.env.APP_ENV?.trim() || 'production',
     martEnv: martEnvOf(c.env.MART_ENV),
+    csDeck: csDeckEnabled(c.env),
   };
   return c.json(body);
 });

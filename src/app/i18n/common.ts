@@ -41,7 +41,7 @@ const ja = {
   companyType: '企業種別',
   contractPlan: '契約体系',
   unit: { count: '件', people: '人', companies: '社', days: '日', times: '回' },
-  nav: { board: 'ボード', scoutUnused: 'スカウト未利用', main: '主なページ' },
+  nav: { board: 'ボード', scoutUnused: 'スカウト未利用', csDeck: '月次レポート', main: '主なページ' },
   rail: {
     sample: 'サンプルデータ',
     staging: 'テスト環境',
@@ -108,7 +108,7 @@ const en: typeof ja = {
   companyType: 'Company type',
   contractPlan: 'Contract plan',
   unit: { count: '', people: 'people', companies: 'companies', days: 'days', times: 'times' },
-  nav: { board: 'Board', scoutUnused: 'Scout non-use', main: 'Main pages' },
+  nav: { board: 'Board', scoutUnused: 'Scout non-use', csDeck: 'Monthly report', main: 'Main pages' },
   rail: {
     sample: 'Sample data',
     staging: 'Test environment',

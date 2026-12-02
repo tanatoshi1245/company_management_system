@@ -6,7 +6,7 @@ export const CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  // data: は PDF の作成（スライドを画像にするとき、使う文字だけのフォントを埋め込む。features/ai/report/pdf）のため。外部の CDN は許可しない
+  // data: は、小さなフォント（ビルドが CSS に埋め込む）と、PDF の作成（スライドを画像にするとき、使う文字だけのフォントを埋め込む。features/csDeck/pdf・features/ai/report/pdf）のため。外部の CDN は許可しない
   "font-src 'self' data:",
   "connect-src 'self'",
   "frame-ancestors 'none'",

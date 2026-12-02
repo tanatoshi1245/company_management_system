@@ -24,6 +24,7 @@ BQ のデータは持たない。目標（company_targets）・企業設定（co
 | ai_scout_insights | POST `/api/companies/:id/ai/jobs`（分析の要点を作ったとき。期限切れは一緒に消す） | 同上 |
 | ai_scout_models・ai_scout_model_versions | 検証・チューニング（新しい版）、POST `/api/ai/scout/models/:id/rollback` | 同上 |
 | ai_scout_tune_runs | 検証・チューニングの実行ごとに 1 行（監査ログの代わりに、この表が記録） | 同上 |
+| cs_decks（`0007_cs_decks.sql`。月次レポートの入力。企業 × 対象月で 1 行） | PUT `/api/companies/:id/cs-deck/:month` | `src/worker/csDeck/repo.ts` |
 | plan_target_defaults | PUT `/api/settings/plan-defaults` | `planDefaultsRepo.ts` |
 | audit_log | 上記すべて（本体と同じ `db.batch()`） | `auditRepo.ts` |
 | app_meta | POST `/api/admin/cache/bump` | `appMetaRepo.ts` |

@@ -55,6 +55,8 @@ export const MetaResponseSchema = z.object({
   appEnv: z.string().default('production'),
   /** 読んでいるマートの系統（prod = cms_* / staging = cms_stg_*） */
   martEnv: z.enum(['prod', 'staging']).default('prod'),
+  /** 月次レポート（/cs-deck）を出しているか（src/worker/csDeck/enabled.ts。2026-12-02〜はテスト環境だけ） */
+  csDeck: z.boolean().default(false),
 });
 export type MetaResponse = z.infer<typeof MetaResponseSchema>;
 
