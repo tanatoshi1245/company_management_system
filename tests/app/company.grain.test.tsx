@@ -235,7 +235,7 @@ describe('企業詳細: 期間の粒度（月別 / 週別 / 日別）・求人�
     expect(Array.from(grain.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Monthly', 'Weekly', 'Daily']);
     expect(screen.getByTestId('summary-jobs').textContent).toContain('Posted jobs');
     await waitFor(() => expect(screen.getByRole('table', { name: 'Table of results by job' })).toBeTruthy());
-    expect(Array.from(screen.getByRole('table', { name: 'Table of results by job' }).querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['Job title', 'Posting period', 'Updated', 'Views', 'Applications', 'Hot Job period']);
+    expect(Array.from(screen.getByRole('table', { name: 'Table of results by job' }).querySelectorAll('thead th')).map((h) => h.textContent)).toEqual(['Job title', 'Posting period', 'Updated', 'Views', 'Applications', 'CV rate', 'Hot Job period']);
     expect(screen.getByRole('button', { name: /Live only/ })).toBeTruthy();
     expect(document.querySelector('.breadcrumb a')?.textContent).toBe('Board');
     expect(document.querySelector('.breadcrumb a')?.getAttribute('href')).toMatch(/^\/en\?month=/);
