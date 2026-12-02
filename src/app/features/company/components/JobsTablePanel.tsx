@@ -6,9 +6,10 @@ import { Help } from '../../../components/ui/Help';
 import { Notice } from '../../../components/ui/Notice';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Chip } from '../../../components/ui/Chip';
-import { fmtInt, fmtMd, fmtYmd } from '../../../lib/format';
+import { fmtInt, fmtMd, fmtRate, fmtYmd } from '../../../lib/format';
 import { tc } from '../../../i18n/common';
 import { t as tCompany } from '../locale';
+import { cvRate } from '../companyModel';
 
 /** 求人の表示名。「企業への直接応募」（マートの固定の題）は表示言語に合わせる */
 export function jobLabelOf(r: JobRow | null | undefined, key: string): string {
@@ -38,7 +39,7 @@ export function filterJobRows(rows: JobRow[], q: string, liveOnly = false): JobR
 }
 
 /**
- * 求人単位の表（期間中の閲覧件数・応募件数。閲覧の多い順）と求人フィルタ。
+ * 求人単位の表（期間中の閲覧件数・応募件数・CV 率（応募 ÷ 閲覧。2026-12-02〜）。閲覧の多い順）と求人フィルタ。
  * 表の上のテキスト検索で入力のたびに表の行とプルダウンの選択肢が絞られる（予測絞り込み。URL には持たない）。
  * 「掲載中のみ」は今日掲載されている求人だけに絞る（URL の live=1）。更新日 = 求人の最終更新日（2026-11-30〜）。
  * 行クリックか上のプルダウンで求人を選ぶと、同じタブのカード・推移・円グラフと選考状況がその求人の分になる
@@ -97,6 +98,7 @@ export function JobsTablePanel({ jobs, state, errorCode, selected, onSelect, ran
                 <th>{t.col.updated}</th>
                 <th className="num">{t.col.views}</th>
                 <th className="num">{t.col.apps}</th>
+                <th className="num">{t.col.cvr}</th>
                 <th className="hot">{t.col.hot}</th>
               </tr>
             </thead>
@@ -108,6 +110,8 @@ export function JobsTablePanel({ jobs, state, errorCode, selected, onSelect, ran
                   <td className="nowrap muted small updated">{r.updatedOn ? fmtYmd(r.updatedOn) : c0.none}</td>
                   <td className="num">{r.direct ? <span className="muted">{c0.none}</span> : fmtInt(r.views)}</td>
                   <td className="num">{fmtInt(r.apps)}</td>
+                  {/* CV 率 = その求人の 応募件数 ÷ 閲覧件数。閲覧 0 件と「企業への直接応募」（求人の閲覧が無い）は出さない */}
+                  <td className="num cvr">{r.direct || cvRate(r.apps, r.views) === null ? <span className="muted">{c0.none}</span> : fmtRate(cvRate(r.apps, r.views), 1)}</td>
                   <td className="nowrap hot">
                     {(() => {
                       const hot = hotJobLabel(r.hot, dataDate);
