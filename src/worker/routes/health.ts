@@ -6,6 +6,7 @@ import { parseAllowList } from '../auth/allowlist';
 import { todayJst } from '../../shared/calendar/periods';
 import { DATA_VERSION } from '../../shared/schema/common';
 import { BUILD_ID } from '../../shared/build';
+import { csDeckEnabled } from '../csDeck/enabled';
 import type { HealthResponse } from '../../shared/schema/me';
 import { vertexConfigured } from '../ai/vertex';
 import { aiFireDiagnostics } from '../ai/fire';
@@ -29,6 +30,8 @@ healthRoutes.get('/health', (c) => {
     dataVersion: DATA_VERSION,
     ai: { vertex: vertexConfigured(c.env), store: Boolean(c.env.CMS_DB), admins: parseAllowList(c.env.AI_ADMIN_EMAILS).emails.size, engine: scoutEngineOf(c.env), session: aiFireDiagnostics(c.env) },
     build: BUILD_ID,
+    appEnv: c.env.APP_ENV?.trim() || 'production',
+    csDeck: csDeckEnabled(c.env),
   };
   return c.json(body);
 });

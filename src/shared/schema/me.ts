@@ -76,5 +76,8 @@ export interface HealthResponse {
   ai: { vertex: boolean; store: boolean; admins: number; engine: 'session' | 'vertex'; session: { store: boolean; routineId: 'missing' | 'ok' | 'unexpectedFormat'; routineToken: 'missing' | 'ok' | 'unexpectedFormat' } };
   /** デプロイされているコミットの短い ID（src/shared/build.ts。秘密ではない） */
   build: string;
+  /** 環境の名前（Worker の変数 APP_ENV。未設定は production）と、月次レポート（/cs-deck）を出しているか。メニューに出ないときの切り分け用 */
+  appEnv: string;
+  csDeck: boolean;
 }
 type AuthMode = z.infer<typeof AuthModeSchema>;
