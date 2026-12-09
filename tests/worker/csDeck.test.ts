@@ -40,11 +40,12 @@ describe('/api/companies/:id/cs-deck（月次レポートの入力）', () => {
   const get = (path: string, e: Env = env) => app.fetch(new Request(`http://x/api${path}`, { headers: { cookie } }), e, ctx);
   const put = (path: string, body: unknown, e: Env = env, c = cookie) => app.fetch(new Request(`http://x/api${path}`, { method: 'PUT', headers: jsonHeaders({ cookie: c }), body: JSON.stringify(body) }), e, ctx);
 
-  it('出す環境: 未設定ならテスト環境だけ。CS_DECK_ENABLED = 1 / 0 で上書き。出していない環境では入口ごと 404', async () => {
+  it('出す環境: 未設定なら本番以外（テスト環境・プレビュー）。CS_DECK_ENABLED = 1 / 0 で上書き。出していない環境では入口ごと 404', async () => {
     expect(csDeckEnabled({ APP_ENV: 'staging' })).toBe(true);
     expect(csDeckEnabled({ APP_ENV: 'production' })).toBe(false);
     expect(csDeckEnabled({})).toBe(false);
-    expect(csDeckEnabled({ APP_ENV: 'preview' })).toBe(false);
+    expect(csDeckEnabled({ APP_ENV: 'preview' })).toBe(true);
+    expect(csDeckEnabled({ APP_ENV: 'preview', CS_DECK_ENABLED: '0' })).toBe(false);
     expect(csDeckEnabled({ APP_ENV: 'production', CS_DECK_ENABLED: '1' })).toBe(true);
     expect(csDeckEnabled({ APP_ENV: 'staging', CS_DECK_ENABLED: '0' })).toBe(false);
 
