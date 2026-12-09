@@ -52,6 +52,9 @@ describe('/api/companies/:id/cs-deck（月次レポートの入力）', () => {
     expect((await meta(env)).csDeck).toBe(true);
     const prod: Env = { ...env, APP_ENV: 'production' };
     expect((await meta(prod)).csDeck).toBe(false);
+    // 切り分け用: /api/health にも、環境の名前と、出しているかが出る
+    expect(await (await get('/health', env)).json()).toMatchObject({ appEnv: 'staging', csDeck: true });
+    expect(await (await get('/health', prod)).json()).toMatchObject({ appEnv: 'production', csDeck: false });
     expect((await get(`/companies/${id}/cs-deck/${month}`, prod)).status).toBe(404);
     expect((await put(`/companies/${id}/cs-deck/${month}`, input, prod)).status).toBe(404);
     expect(d1.raw.prepare('SELECT COUNT(*) AS n FROM cs_decks').get()).toEqual({ n: 0 });
