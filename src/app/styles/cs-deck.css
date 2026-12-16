@@ -41,3 +41,18 @@
 
 /* PDF 用にスライドを実寸で描く場所（画面の外。表示はしないが、レイアウトは測れるようにする） */
 .cd-pdf-host { position: fixed; left: -10000px; top: 0; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; }
+
+/* ---- 2026-12-16: 場面・契約体系・言語の切替と、入力欄の追加分 ---- */
+.cd-bar-row2 { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding-top: var(--s2); border-top: 1px solid var(--rule); }
+.cd-sub { font-size: var(--fs-11); font-weight: 700; color: var(--muted); letter-spacing: 0.04em; margin-top: var(--s1); }
+.cd-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cd-fields .ctl { width: 100%; min-width: 0; }
+.cd-fields .ctl.wide { grid-column: 1 / -1; }
+.cd-fields input.ctl.num { width: 100%; text-align: left; }
+.cd-sec > input.ctl { width: 100%; }
+.cd-contract-inputs .ctl { width: 100%; }
+input.ctl.num.cd-money { width: 160px; }
+.cd-item .btn.ghost.sm { flex: none; }
+.cd-item-toggle { flex: none; min-width: 44px; text-align: center; }
+.cd-item--optional .cd-item-name { color: var(--muted); font-weight: 400; }
+.cd-list { max-height: 520px; overflow-y: auto; }

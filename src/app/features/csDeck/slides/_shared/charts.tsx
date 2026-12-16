@@ -18,10 +18,13 @@ const VALUE = { fontSize: 24, fontWeight: 700, fill: '#15182d' } as const;
 const nf = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
 export const fmtNum = (v: number): string => nf.format(v);
 
-/** "2026-01" → "1月"（先頭と 1 月だけ年を付ける） */
-export function monthLabel(ym: string, withYear: boolean): string {
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-01" → "1月" / "Jan"（先頭と 1 月だけ年を付ける） */
+export function monthLabel(ym: string, withYear: boolean, lang: 'ja' | 'en' = 'ja'): string {
   const [y, m] = ym.split('-');
-  return withYear || Number(m) === 1 ? `${y}年${Number(m)}月` : `${Number(m)}月`;
+  const year = withYear || Number(m) === 1;
+  if (lang === 'en') return year ? `${MONTHS_EN[Number(m) - 1]} ${y}` : MONTHS_EN[Number(m) - 1];
+  return year ? `${y}年${Number(m)}月` : `${Number(m)}月`;
 }
 
 /** 軸の目盛（きりのよい数。0 を含む。3〜5 本） */
@@ -73,7 +76,7 @@ export interface TrendPoint {
 }
 
 /** 1 つの指標の月次の推移（折れ線・1 系列）。すべての点に値を出す（月は多くて 6 つ） */
-export function MetricTrend({ name, unit, points }: { name: string; unit: string; points: TrendPoint[] }) {
+export function MetricTrend({ name, unit, points, lang = 'ja' }: { name: string; unit: string; points: TrendPoint[]; lang?: 'ja' | 'en' }) {
   const [boxRef, { w: W, h: H }] = useSlideBox();
   const ticks = niceTicks(Math.max(...points.map((p) => p.value), 0));
   const top = ticks[ticks.length - 1] || 1;
@@ -81,7 +84,13 @@ export function MetricTrend({ name, unit, points }: { name: string; unit: string
   const ph = H - M.t - M.b;
   const xOf = (i: number) => M.l + (points.length > 1 ? PAD + (i / (points.length - 1)) * (pw - PAD * 2) : pw / 2);
   const yOf = (v: number) => M.t + ph - (v / top) * ph;
-  const label = `${name}の月次の推移（${monthLabel(points[0]?.month ?? '', true)}〜${monthLabel(points[points.length - 1]?.month ?? '', true)}）`;
+  const range = `${monthLabel(points[0]?.month ?? '', true, lang)}${lang === 'en' ? ' – ' : '〜'}${monthLabel(points[points.length - 1]?.month ?? '', true, lang)}`;
+  const label = lang === 'en' ? `${name} by month (${range})` : `${name}の月次の推移（${range}）`;
+  // 点が多いとき（7 つ以上）は、値と月のラベルが重なるので間引く: 値は最初・最後・最大だけ、月は 1 つおき（最後の月は必ず出す）
+  const dense = points.length > 6;
+  const maxAt = points.reduce((best, p, i) => (p.value > points[best].value ? i : best), 0);
+  const showValue = (i: number) => !dense || i === 0 || i === points.length - 1 || i === maxAt;
+  const showMonth = (i: number) => !dense || (points.length - 1 - i) % 2 === 0;
   return (
     <div ref={boxRef} className="rs-chart-box" data-testid="metric-trend" data-metric={name}>
       <svg className="chart-svg rs-chart-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid meet">
@@ -93,21 +102,25 @@ export function MetricTrend({ name, unit, points }: { name: string; unit: string
             </text>
           </g>
         ))}
-        {points.map((p, i) => (
-          <text key={p.month} className="rs-tick" {...TICK} x={xOf(i)} y={H - M.b + 36} textAnchor="middle">
-            {monthLabel(p.month, i === 0)}
-          </text>
-        ))}
+        {points.map((p, i) =>
+          showMonth(i) ? (
+            <text key={p.month} className="rs-tick" {...TICK} x={xOf(i)} y={H - M.b + 36} textAnchor="middle">
+              {monthLabel(p.month, i === 0, lang)}
+            </text>
+          ) : null,
+        )}
         <polyline points={points.map((p, i) => `${xOf(i)},${yOf(p.value)}`).join(' ')} fill="none" stroke={DECK_LINE} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
         {points.map((p, i) => (
           <g key={p.month}>
             {/* 白い縁（2px）で、線と重なっても読めるようにする */}
             <circle cx={xOf(i)} cy={yOf(p.value)} r={8} fill={DECK_LINE} stroke="#ffffff" strokeWidth={2.5} />
-            <text className="rs-end" {...VALUE} x={xOf(i)} y={yOf(p.value) - 20} textAnchor="middle">
-              {fmtNum(p.value)}
-            </text>
+            {showValue(i) ? (
+              <text className="rs-end" {...VALUE} x={xOf(i)} y={yOf(p.value) - 20} textAnchor="middle">
+                {fmtNum(p.value)}
+              </text>
+            ) : null}
             <circle cx={xOf(i)} cy={yOf(p.value)} r={20} fill="transparent">
-              <title>{`${name} ${monthLabel(p.month, true)}：${fmtNum(p.value)}${unit}`}</title>
+              <title>{`${name} ${monthLabel(p.month, true, lang)}: ${fmtNum(p.value)}${unit}`}</title>
             </circle>
           </g>
         ))}

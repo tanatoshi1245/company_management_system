@@ -1,6 +1,7 @@
 import { forwardRef, memo, useLayoutEffect, useRef, useState } from 'react';
 import type { CsDeckTemplateId } from '../../../../../shared/csDeck/schema';
 import { TEMPLATES } from '../registry';
+import { SlideLangContext } from './SlideFrame';
 import type { SlideProps } from '../types';
 
 type Props = SlideProps & { id: CsDeckTemplateId };
@@ -11,10 +12,12 @@ type Props = SlideProps & { id: CsDeckTemplateId };
  */
 export const DeckSlideView = memo(
   forwardRef<HTMLElement, Props>(function DeckSlideView({ id, ...p }, ref) {
-    const T = TEMPLATES[id];
+    const Slide = TEMPLATES[id];
     return (
-      <section ref={ref} className={`dj-slide${id === 'cover' ? ' slide--cover' : ''}`} lang="ja" data-template={id} data-testid="slide" style={{ width: 1920, height: 1080, position: 'relative' }}>
-        <T.Slide {...p} />
+      <section ref={ref} className={`dj-slide${id === 'cover' ? ' slide--cover' : ''}`} lang={p.data.lang} data-template={id} data-testid="slide" style={{ width: 1920, height: 1080, position: 'relative' }}>
+        <SlideLangContext.Provider value={p.data.lang}>
+          <Slide {...p} />
+        </SlideLangContext.Provider>
       </section>
     );
   }),
@@ -40,7 +43,7 @@ export function ScaledSlide(p: Props & { className?: string }) {
   return (
     <div ref={box} className={`rs-stage ${p.className ?? ''}`}>
       <div className="rs-stage-inner" style={{ transform: `scale(${scale})` }}>
-        <DeckSlideView id={p.id} data={p.data} input={p.input} page={p.page} total={p.total} />
+        <DeckSlideView id={p.id} data={p.data} input={p.input} page={p.page} total={p.total} shown={p.shown} />
       </div>
     </div>
   );
