@@ -1,17 +1,17 @@
-import type { DeckMonth } from '../../../../../../shared/csDeck/insights';
+import type { CsDeckLang } from '../../../../../../shared/csDeck/schema';
 
-/** 「推移」の文言と、グラフの並び（直すときはここだけ） */
-export const TEXT = {
-  kicker: (n: number) => `直近 ${n} か月の推移`,
-  lead: (m: number, apps: string, replies: string) => `${m}月のご応募は ${apps} 件、スカウトの興味あり返信は ${replies} 件でした。`,
-  partial: (m: number, d: string) => `${m}月は ${d} までの値`,
-  source: (d: string) => `Daijob.com の利用実績（${d} 時点）`,
-} as const;
-
-/** グラフ 4 枚（左上 → 右下）。指標ごとに 1 枚（桁の違う指標を 1 つの軸に重ねない） */
-export const CHARTS: { key: keyof Pick<DeckMonth, 'views' | 'apps' | 'sent' | 'intReply'>; label: string; unit: string }[] = [
-  { key: 'views', label: '閲覧件数', unit: '件' },
-  { key: 'apps', label: '応募件数', unit: '件' },
-  { key: 'sent', label: 'スカウト送信数', unit: '通' },
-  { key: 'intReply', label: '興味あり返信数', unit: '件' },
-];
+/** 「閲覧・応募の推移」の文言（直すときはここだけ）。グラフは 4 枚（閲覧数・応募数・応募率・求人掲載数）。指標ごとに 1 枚（桁の違う指標を 1 つの軸に重ねない） */
+export const TEXT: Record<CsDeckLang, { kicker: (n: number) => string; lead: (m: string, views: string, apps: string, cvr: string) => string; unit: (u: string) => string; charts: { views: [string, string]; apps: [string, string]; cvr: [string, string]; jobs: [string, string] } }> = {
+  ja: {
+    kicker: (n) => `閲覧・応募の推移（${n} か月）`,
+    lead: (m, views, apps, cvr) => `${m}は、閲覧 ${views} 件・応募 ${apps} 件で、応募率は ${cvr} でした。`,
+    unit: (u) => `単位：${u}`,
+    charts: { views: ['閲覧数', '件'], apps: ['応募数', '件'], cvr: ['応募率（応募 ÷ 閲覧）', '%'], jobs: ['求人掲載数', '件'] },
+  },
+  en: {
+    kicker: (n) => `Views and applications (${n} months)`,
+    lead: (m, views, apps, cvr) => `In ${m} there were ${views} views and ${apps} applications, an application rate of ${cvr}.`,
+    unit: (u) => (u === '%' ? 'Unit: %' : ''),
+    charts: { views: ['Views', ''], apps: ['Applications', ''], cvr: ['Application rate (applications ÷ views)', '%'], jobs: ['Jobs posted', ''] },
+  },
+};

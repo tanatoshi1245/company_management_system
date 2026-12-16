@@ -1,4 +1,8 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+
+/** スライドの言語（枠の「出典：」「【サンプル】」の言い方に使う）。DeckSlideView が、資料の言語を渡す */
+export const SlideLangContext = createContext<'ja' | 'en'>('ja');
+const FRAME_TEXT = { ja: { source: '出典：', sample: '【サンプル】見本のデータによる表示。', gap: '　' }, en: { source: 'Source: ', sample: '[Sample] Shown with sample data.', gap: ' · ' } } as const;
 
 /**
  * スライドの枠（1920×1080）。複製元: slide_creator の src/app/slides/_shared/SlideFrame.tsx
@@ -19,6 +23,8 @@ export interface SlideFrameProps {
   title: string;
   /** 出典（人が読める文）。本文の下に小さな注記「出典：…」として出す */
   source?: string;
+  /** 注記（出典ではない補足。「金額は税抜」・集計の期間や定義など）。「出典：」を付けずに、出典の後ろへ並べる */
+  note?: string;
   /** 数値が見本（サンプルデータ）のときの印 */
   sample?: boolean;
   contentStyle?: CSSProperties;
@@ -278,6 +284,7 @@ function FitContent({ enabled, style, children }: { enabled: boolean; style?: CS
  */
 export function SlideFrame(p: SlideFrameProps) {
   const plain = p.variant === 'cover';
+  const F = FRAME_TEXT[useContext(SlideLangContext)];
   const heading = p.kicker || p.title;
   // タイトルと同じ文なら、リード文は出さない
   const lead = p.kicker && p.kicker !== p.title ? p.title : null;
@@ -301,13 +308,24 @@ export function SlideFrame(p: SlideFrameProps) {
         <FitContent enabled={!plain && p.fit !== false} style={p.contentStyle}>
           {p.children}
         </FitContent>
-        {(p.source || p.sample) && (
+        {(p.source || p.note || p.sample) && (
           <div className="source body-note">
-            {p.source && <span data-testid="citation">出典：{p.source}</span>}
+            {p.source && (
+              <span data-testid="citation">
+                {F.source}
+                {p.source}
+              </span>
+            )}
+            {p.note && (
+              <span data-testid="slide-note">
+                {p.source ? F.gap : ''}
+                {p.note}
+              </span>
+            )}
             {p.sample && (
               <span data-testid="sample-mark">
-                {p.source ? '　' : ''}
-                {SAMPLE_MARK}
+                {p.source || p.note ? F.gap : ''}
+                {F.sample}
               </span>
             )}
           </div>

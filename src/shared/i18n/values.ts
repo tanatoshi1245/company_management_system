@@ -96,16 +96,21 @@ const PREFECTURES: Record<string, string> = {
   佐賀県: 'Saga', 長崎県: 'Nagasaki', 熊本県: 'Kumamoto', 大分県: 'Oita', 宮崎県: 'Miyazaki', 鹿児島県: 'Kagoshima', 沖縄県: 'Okinawa',
 };
 
-/** データの値を今の言語の表示名にする（日本語ならそのまま。辞書に無い値もそのまま） */
-export function trv(value: string): string;
-export function trv(value: string | null | undefined): string | null;
-export function trv(value: string | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  if (getLang() !== 'en') return value;
+/** データの値を、指定した言語の表示名にする（日本語ならそのまま。辞書に無い値もそのまま）。スライドのように、画面の言語と別の言語で出すときに使う */
+export function trvIn(value: string, lang: 'ja' | 'en'): string {
+  if (lang !== 'en') return value;
   const hit = EN[value] ?? PREFECTURES[value];
   if (hit !== undefined) return hit;
   // 年代「25-34歳」→ "25-34"
   const age = /^(\d+)-(\d+)歳$/.exec(value);
   if (age) return `${age[1]}–${age[2]}`;
   return value;
+}
+
+/** データの値を今の言語の表示名にする（日本語ならそのまま。辞書に無い値もそのまま） */
+export function trv(value: string): string;
+export function trv(value: string | null | undefined): string | null;
+export function trv(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  return trvIn(value, getLang() === 'en' ? 'en' : 'ja');
 }
