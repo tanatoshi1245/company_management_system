@@ -23,6 +23,12 @@ export const STAGED_MARTS = [
   'cms_refresh_log',
 ] as const;
 
+/**
+ * NotebookLM 用のスカウト文面データの表（bq/scout_text/scheduled_query.sql が週 1 回 全件差し替え）。
+ * 日次のスクリプトとは別のスクリプトで作るので STAGED_MARTS とは分けて持つ（テスト環境では同じく cms_stg_* を読む）
+ */
+export const STAGED_SCOUT_TEXT_MARTS = ['cms_scout_text_templates', 'cms_scout_text_segments', 'cms_scout_text_company_occ'] as const;
+
 export type MartEnv = 'prod' | 'staging';
 
 export function martEnvOf(v: string | undefined | null): MartEnv {
@@ -30,7 +36,7 @@ export function martEnvOf(v: string | undefined | null): MartEnv {
 }
 
 const PREFIX = '`bq-hgt.dwh.';
-const STAGED: ReadonlySet<string> = new Set(STAGED_MARTS);
+const STAGED: ReadonlySet<string> = new Set<string>([...STAGED_MARTS, ...STAGED_SCOUT_TEXT_MARTS]);
 
 /** SQL 中の `bq-hgt.dwh.cms_x`（バッククォート付きの完全名）のうち、STAGED_MARTS の表だけを `bq-hgt.dwh.cms_stg_x` に書き換える */
 export function toStagingSql(sql: string): string {
@@ -41,8 +47,16 @@ export function toStagingSql(sql: string): string {
 export const PROD_ONLY_BEGIN = '-- @prod-only-begin';
 export const PROD_ONLY_END = '-- @prod-only-end';
 
+/** テスト用 SQL の元になるスクリプト（scripts/make-staging-sql.ts の引数。利用者の入力からは選ばない） */
+export const STAGING_SOURCES = {
+  marts: { path: 'bq/marts/scheduled_query.sql', command: 'npm run marts:staging-sql', refreshLog: true },
+  'scout-text': { path: 'bq/scout_text/scheduled_query.sql', command: 'npm run scout-text:staging-sql', refreshLog: false },
+} as const;
+export type StagingSource = keyof typeof STAGING_SOURCES;
+
 /** 本番のスケジュールドスクリプト → テスト環境用のスクリプト（追記・GA4 取り込みを外し、全件差し替えの表を cms_stg_* に向ける） */
-export function toStagingScript(script: string): string {
+export function toStagingScript(script: string, source: StagingSource = 'marts'): string {
+  const src = STAGING_SOURCES[source];
   const out: string[] = [];
   let skipping = false;
   for (const line of script.split('\n')) {
@@ -62,9 +76,9 @@ export function toStagingScript(script: string): string {
   }
   if (skipping) throw new Error('@prod-only-begin が閉じていません');
   const header = [
-    '-- 自動生成: npm run marts:staging-sql（元 = bq/marts/scheduled_query.sql）。手で編集しない',
+    `-- 自動生成: ${src.command}（元 = ${src.path}）。手で編集しない`,
     '-- テスト環境用: 全件差し替えの表を bq-hgt.dwh.cms_stg_* に作る。追記表と dim は本番の表を読むだけ',
-    'CREATE TABLE IF NOT EXISTS `bq-hgt.dwh.cms_stg_refresh_log` LIKE `bq-hgt.dwh.cms_refresh_log`;',
+    ...(src.refreshLog ? ['CREATE TABLE IF NOT EXISTS `bq-hgt.dwh.cms_stg_refresh_log` LIKE `bq-hgt.dwh.cms_refresh_log`;'] : []),
     '',
   ].join('\n');
   return header + toStagingSql(out.join('\n'));
