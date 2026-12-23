@@ -25,6 +25,22 @@ const ja = {
   pieScoutTitle: '誰にスカウトを送っているか',
   /** 月次レポート（/cs-deck）への入口。出している環境だけ */
   deckLink: '月次レポートを作る',
+  /** NotebookLM のノートブックへのリンク（企業ごとに URL を登録して、別タブで開く） */
+  notebook: {
+    open: 'NotebookLM で開く',
+    openTitle: 'この企業の NotebookLM のノートブックを別のタブで開きます。開けるのは、ノートブックを共有されている Google アカウントだけです',
+    register: 'NotebookLM のリンクを登録',
+    change: '変更',
+    label: 'NotebookLM のノートブックの URL',
+    placeholder: 'https://notebooklm.google.com/notebook/…',
+    hint: 'NotebookLM でノートブックを開き、アドレスバーの URL を貼り付けます。ノートブックの共有は NotebookLM の側で設定します（このアプリは共有を変えません）',
+    updated: (by: string, at: string) => `登録: ${by}（${at}）`,
+    invalid: 'NotebookLM のノートブックの URL（https://notebooklm.google.com/notebook/… の形）を入力してください',
+    saveError: '保存できませんでした',
+    save: '保存',
+    remove: '登録を削除',
+    cancel: 'キャンセル',
+  },
   jobs: {
     title: '求人の実績',
     help: (grain: string) =>
@@ -155,6 +171,21 @@ const en: typeof ja = {
   pieViewsTitle: 'Who is viewing the jobs',
   pieScoutTitle: 'Who is being scouted',
   deckLink: 'Create the monthly report',
+  notebook: {
+    open: 'Open in NotebookLM',
+    openTitle: "Opens this company's NotebookLM notebook in a new tab. Only Google accounts the notebook is shared with can open it",
+    register: 'Add a NotebookLM link',
+    change: 'Change',
+    label: 'NotebookLM notebook URL',
+    placeholder: 'https://notebooklm.google.com/notebook/…',
+    hint: 'Open the notebook in NotebookLM and paste the URL from the address bar. Sharing is set in NotebookLM (this app does not change it)',
+    updated: (by, at) => `Added by ${by} (${at})`,
+    invalid: 'Enter a NotebookLM notebook URL (https://notebooklm.google.com/notebook/…)',
+    saveError: 'Could not save',
+    save: 'Save',
+    remove: 'Remove link',
+    cancel: 'Cancel',
+  },
   jobs: {
     title: 'Job posting results',
     help: (grain) =>
