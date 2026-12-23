@@ -25,6 +25,7 @@ status: active
 | GET /api/scout-unused/stats | session | — | スカウト未利用の集計（`ScoutUnusedStatsResponse`。月 × 理由 × CS 担当 × 企業種別 × 契約プラン の企業数。2024-05 以降） | cms_scout_unused_monthly, cms_company_master + D1 scout_unused_entries（最新の登録を重ねる。2026-11-30〜） |
 | GET / PUT /api/companies/:id/cs-deck/:month/:scene | session / verified | D1 `cs_decks` | 月次レポートの入力（企業 × 対象月 × 場面。ルートは `src/worker/csDeck/routes.ts`。出していない環境では 404。[docs/月次レポート.md](../../../docs/月次レポート.md)） |
 | GET / PUT / DELETE /api/companies/:id/notebook | session / verified | D1 `company_notebooks` | 企業ごとの NotebookLM のノートブックへのリンク（`notebook.ts`。URL の検証は `src/shared/schema/notebook.ts`。Worker は NotebookLM へ取りに行かない。表が無い D1 でも GET は 200） |
+| GET /api/companies/:id/scout-text?refresh=0\|1 | session | — | `scoutText.ts` → `scoutTextService.getScoutText`。NotebookLM 用のスカウト文面データ（`cms_scout_text_templates / _segments / _company_occ`）。企業 ID は URL パスだけ（`CompanyIdSchema`）、無い企業は 404。Worker キャッシュ（最長 1 時間。キーに `SCOUT_TEXT_VERSION`）。応答は `cache-control: private, no-store` |
 | GET /api/targets | session | ?month= | 月の目標（全企業、D1 のみ） | D1 company_targets |
 | GET /api/companies/:id/targets | session | ?from=&to=（既定 −13〜+12 か月） | 企業の目標 | D1 company_targets |
 | GET /api/companies/:id/targets/history | session | ?limit=（≤200） | 監査ログ | D1 audit_log |

@@ -26,6 +26,7 @@ status: active
 | aiScout.ts（6 ビルダー: ai_scout_benchmark / ai_scout_options / ai_scout_outcomes / ai_scout_drafts_merge（書き込み）/ ai_scout_job / ai_scout_member（会員 ID から作る機能が開いているときだけ呼ぶ）。② スカウト文面の AI 作成） | cms_ai_scout_sends, cms_ai_scout_templates, cms_ai_scout_draft_outcomes, cms_ai_scout_drafts, cms_ai_refresh_log, cms_ai_jobs, cms_ai_member_profiles | [bq/ai/README](../../../bq/ai/README.md)（messages, scouts, scout_histories, member_profile_latest, member_details, cms_company_master） |
 | companyDetail.ts（2026-11-30 追加: company_daily / company_job_daily_one / company_jobs_daily / member_attributes_daily。週別 / 日別） | cms_company_daily, cms_company_job_daily（+ 求人の属性は cms_company_job_monthly）, cms_member_attributes_daily | 各マート README |
 | scoutUnused.ts（scout_unused_merge = 書き込み / scout_unused_by_month / scout_unused_stats / company_owners） | scout_unused_companies_monthly（MERGE。テスト環境では実行しない）, cms_company_master, cms_scout_unused_monthly | scout_unused_companies_monthly |
+| scoutText.ts（scout_text_templates / scout_text_segments / scout_text_company_occ） | `cms_scout_text_templates` / `cms_scout_text_segments` / `cms_scout_text_company_occ`（`@company_id`・`@limit`。前 2 つは `maximumBytesBilled` 64 MB。表は約 11 MB で `company_id` クラスタ） | `bq/scout_text/README.md` |
 
 ## テスト
 tests/worker/sql.test.ts（@param 以外のリテラルが無いこと）、tests/worker/aiScoutData.test.ts（AI のマート cms_ai_* の SQL）
