@@ -5,8 +5,7 @@ import { clearResourceCache } from '../../src/app/lib/useResource';
 import { setLang } from '../../src/shared/i18n/lang';
 import { MockBqClient } from '../../src/worker/bq/mockClient';
 import { loadScoutText } from '../../src/worker/services/scoutTextService';
-import { belowOccupations, buildScoutTextDoc, buildScoutTextRequest } from '../../src/shared/scoutTextDoc';
-import { todayJst } from '../../src/shared/calendar/periods';
+import { belowOccupations, buildScoutTextChat } from '../../src/shared/scoutTextDoc';
 import type { ScoutTextResponse } from '../../src/shared/schema/scoutText';
 
 /** 企業詳細「NotebookLM 用のスカウト文面データ」パネル。応答は Worker と同じ組み立て（モックのマート）で作る */
@@ -35,10 +34,10 @@ afterEach(() => {
 });
 
 const load = async (id: string) => (await loadScoutText(new MockBqClient(), id))!;
-const preview = () => screen.getByLabelText('NotebookLM に読み込ませる文面') as HTMLTextAreaElement;
+const preview = () => screen.getByLabelText('NotebookLM のチャットに貼る文面') as HTMLTextAreaElement;
 
 describe('ScoutTextPanel', () => {
-  it('文面の一覧を出し、既定で送信の多い順の上位を選んだ文面を作る。コピーとダウンロードができる', async () => {
+  it('文面の一覧を出し、既定で送信の多い順の上位を選んだ文面（依頼文 + データ）を作る。1 回のコピーで写せる', async () => {
     const d = await load('1001');
     installFetch({ '1001': d });
     render(<ScoutTextPanel companyId="1001" />);
@@ -47,35 +46,38 @@ describe('ScoutTextPanel', () => {
     expect(rows).toHaveLength(d.templates.length);
     const defaults = d.templates.slice(0, SCOUT_TEXT_DEFAULT_PICK).map((t) => t.key);
     expect(within(table).getAllByRole('checkbox').filter((c) => (c as HTMLInputElement).checked)).toHaveLength(defaults.length);
-    expect(preview().value).toBe(buildScoutTextDoc(d, { keys: defaults, today: todayJst() }));
+    expect(preview().value).toBe(buildScoutTextChat(d, { keys: defaults }));
+    expect(preview().value.startsWith(`下の「添削するデータ」にある文面 1〜${defaults.length} を、`)).toBe(true);
     expect(screen.getByText(`${d.window!.from}〜${d.window!.to} に送信した分・${d.window!.refreshedAt} 更新`)).toBeTruthy();
-    // 1 件外すと、その文面は文面から消える
-    fireEvent.click(within(table).getByRole('checkbox', { name: '文面 1 を選ぶ' }));
-    const rest = defaults.slice(1);
-    expect(preview().value).toBe(buildScoutTextDoc(d, { keys: rest, today: todayJst() }));
-    expect(preview().value).not.toContain(`文面ID: ${d.templates[0].key}`);
-    // コピー
-    fireEvent.click(screen.getByRole('button', { name: 'データをコピー' }));
+    // コピーのボタンは 1 つだけ（依頼文とデータを分けない。ダウンロードも無い）
+    expect(screen.getAllByRole('button', { name: /コピー/ })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /ダウンロード/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'コピー' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(preview().value));
-    expect((await screen.findByRole('status')).textContent).toBe('データをコピーしました');
-    fireEvent.click(screen.getByRole('button', { name: '依頼文をコピー' }));
-    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(buildScoutTextRequest(d, rest.length)));
-    // ダウンロード（.md）
-    const created: Blob[] = [];
-    const createObjectURL = vi.fn((b: Blob) => (created.push(b), 'blob:x'));
-    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true });
-    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true });
-    let name = '';
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      name = this.download;
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'ダウンロード（.md）' }));
-    expect(name).toBe(`scout-text_1001_${todayJst()}.md`);
-    expect(await created[0].text()).toBe(preview().value);
-    click.mockRestore();
+    expect((await screen.findByRole('status')).textContent).toBe('コピーしました');
   });
 
-  it('選び方: 職種の中央値を下回る文面 / すべて / 選択を外す', async () => {
+  it('選んだ番号がそのまま依頼文と見出しに出る（3 だけ → 文面 3、1 と 3 → 文面 1、3）', async () => {
+    const d = await load('1001');
+    expect(d.templates.length).toBeGreaterThanOrEqual(3);
+    installFetch({ '1001': d });
+    render(<ScoutTextPanel companyId="1001" />);
+    const table = await screen.findByRole('table', { name: 'スカウト文面の一覧' });
+    const box = (no: number) => within(table).getByRole('checkbox', { name: `文面 ${no} を選ぶ` });
+    fireEvent.click(screen.getByRole('button', { name: '選択を外す' }));
+    fireEvent.click(box(3));
+    expect(preview().value.startsWith('下の「添削するデータ」にある文面 3 を、')).toBe(true);
+    expect(preview().value).toContain('## 文面 3｜');
+    expect(preview().value).not.toMatch(/## 文面 [12]｜/);
+    expect(screen.getByText(/^添削する文面: 3・約 /)).toBeTruthy();
+    fireEvent.click(box(1));
+    expect(preview().value.startsWith('下の「添削するデータ」にある文面 1、3 を、')).toBe(true);
+    expect(preview().value).toBe(buildScoutTextChat(d, { keys: [d.templates[0].key, d.templates[2].key] }));
+    expect(preview().value).not.toContain('## 文面 2｜');
+    expect(screen.getByText(/^添削する文面: 1、3・約 /)).toBeTruthy();
+  });
+
+  it('選び方: 職種の中央値を下回る文面 / すべて / 選択を外す（外すとコピーできない）', async () => {
     const d = await load('1001');
     installFetch({ '1001': d });
     render(<ScoutTextPanel companyId="1001" />);
@@ -85,19 +87,21 @@ describe('ScoutTextPanel', () => {
     expect(below.length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: /職種の中央値を下回る文面/ }));
     expect(checked()).toBe(below.length);
-    expect(preview().value).toBe(buildScoutTextDoc(d, { keys: below.map((t) => t.key), today: todayJst() }));
+    expect(preview().value).toBe(buildScoutTextChat(d, { keys: below.map((t) => t.key) }));
     fireEvent.click(screen.getByRole('button', { name: /^すべて/ }));
     expect(checked()).toBe(d.templates.length);
     fireEvent.click(screen.getByRole('button', { name: '選択を外す' }));
     expect(checked()).toBe(0);
-    expect(preview().value).toContain('（載せる文面がありません）');
+    expect(preview().value).toBe('');
+    expect((screen.getByRole('button', { name: 'コピー' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('添削する文面を上の表で選んでください')).toBeTruthy();
   });
 
   it('スカウトの無い企業・取得の失敗・表が無いとき（code: bq）はその旨を出し、コピーのボタンは出さない', async () => {
     installFetch({ '1005': await load('1005'), '1002': { status: 500, code: 'internal' }, '1003': { status: 502, code: 'bq' } });
     const a = render(<ScoutTextPanel companyId="1005" />);
     expect(await screen.findByText('この企業は直近 1 年に送信したスカウトがありません')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'データをコピー' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'コピー' })).toBeNull();
     a.unmount();
     const b = render(<ScoutTextPanel companyId="1002" />);
     expect(await screen.findByText('スカウト文面のデータを取得できませんでした')).toBeTruthy();
@@ -112,10 +116,9 @@ describe('ScoutTextPanel', () => {
     setLang('en');
     render(<ScoutTextPanel companyId="1002" />);
     expect(await screen.findByRole('table', { name: 'List of scout messages' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Copy data' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Copy request' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
     const ui = screen.getByTestId('scout-text');
     expect(within(ui).getByRole('heading', { level: 2 }).textContent).toContain('Scout message data for NotebookLM');
-    expect((screen.getByLabelText('Text to load into NotebookLM') as HTMLTextAreaElement).value).toContain('# スカウト文面の添削用データ｜');
+    expect((screen.getByLabelText('Text to paste into the NotebookLM chat') as HTMLTextAreaElement).value).toContain('# 添削するデータ｜');
   });
 });

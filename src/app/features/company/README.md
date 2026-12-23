@@ -33,7 +33,7 @@ status: active
 | 求人の表の 更新日 / 掲載中のみ | `/jobs`（`rows[].updatedOn / live`） | `cms_company_job_monthly.job_updated_on / is_published_now` | jobs_all.recruitment_updated_at, active_jobs |
 | ヘッダの契約体系 | `GET /api/companies/:id`（`company.contractPlan / contractSrc / contractSrcDate / service`） | `cms_company_master.contract_plan_unified / contract_source / contract_source_date / htdb_service` | company_effect_summary_daily_contract, htdb_company_contracts |
 | スカウト未利用状況（対象月・理由・補足・出所。「理由を登録する」→ `/scout-unused`） | 同上 + D1 `scout_unused_entries`（API が重ねる） | `cms_company_master.scout_unused_json` | scout_unused_companies_monthly |
-| NotebookLM 用のスカウト文面データ（スカウトの実績タブの最下部。`ScoutTextPanel`。文面の一覧・選択・コピー / ダウンロード・依頼文。2026-12-23〜） | `GET /api/companies/:id/scout-text` | `cms_scout_text_templates`（件名・本文・実績）/ `cms_scout_text_segments`（文面 × 受信者の職種 の属性の構成）/ `cms_scout_text_company_occ`（職種別の実績と中央値）。期間・アカウント・求人の絞り込みは掛からない（常に直近 1 年・企業全体） | scouts, scout_histories, messages, member_details, member_applications, sf_employees（`bq/scout_text/README.md`） |
+| NotebookLM 用のスカウト文面データ（スカウトの実績タブの最下部。`ScoutTextPanel`。文面の一覧・選択と、NotebookLM のチャットに貼る文面（依頼文 + データ）のコピー。2026-12-23〜） | `GET /api/companies/:id/scout-text` | `cms_scout_text_templates`（件名・本文・実績）/ `cms_scout_text_segments`（文面 × 受信者の職種 の属性の構成）/ `cms_scout_text_company_occ`（職種別の実績と中央値）。期間・アカウント・求人の絞り込みは掛からない（常に直近 1 年・企業全体） | scouts, scout_histories, messages, member_details, member_applications, sf_employees（`bq/scout_text/README.md`） |
 
 全体の表は [`docs/データ紐付け.md`](../../../../docs/データ紐付け.md)。
 

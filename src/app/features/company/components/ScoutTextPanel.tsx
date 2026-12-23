@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScoutTextResponseSchema, type ScoutTextResponse } from '../../../../shared/schema/scoutText';
-import { belowOccupations, buildScoutTextDoc, buildScoutTextRequest, ratePct } from '../../../../shared/scoutTextDoc';
-import { todayJst } from '../../../../shared/calendar/periods';
+import { belowOccupations, buildScoutTextChat, ratePct, scoutTextNos } from '../../../../shared/scoutTextDoc';
 import { trv } from '../../../../shared/i18n/values';
 import { useResource } from '../../../lib/useResource';
 import { ApiError } from '../../../lib/api';
@@ -33,21 +32,10 @@ async function copyText(text: string, fallback: HTMLTextAreaElement | null): Pro
   }
 }
 
-function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 /**
  * NotebookLM 用のスカウト文面データ（スカウトの実績タブ）。
- * 企業が直近 1 年に送った新規スカウトの文面（マスク済み）と実績・受信者の属性の構成を、NotebookLM のソースにする文面（Markdown）にまとめ、コピー / ダウンロードできる。
- * チャットに貼る依頼文も別に出す。文面の組み立ては src/shared/scoutTextDoc.ts（日本語だけ）。データ = GET /api/companies/:id/scout-text
+ * 企業が直近 1 年に送った新規スカウトの文面（マスク済み）と実績・受信者の属性の構成を、NotebookLM のチャットに貼る文面（依頼文 + 添削するデータ）にまとめ、1 回でコピーできる。
+ * 依頼文に書く文面の番号は、一覧の # のまま（選んだ番号がそのまま出る）。文面の組み立ては src/shared/scoutTextDoc.ts（日本語だけ）。データ = GET /api/companies/:id/scout-text
  */
 export function ScoutTextPanel({ companyId }: { companyId: string }) {
   const t = ts();
@@ -56,7 +44,6 @@ export function ScoutTextPanel({ companyId }: { companyId: string }) {
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const [flash, setFlash] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const docRef = useRef<HTMLTextAreaElement>(null);
-  const reqRef = useRef<HTMLTextAreaElement>(null);
   // 企業が変わったら選択を既定（送信の多い順の上位）に戻す
   useEffect(() => {
     setPicked(null);
@@ -64,8 +51,9 @@ export function ScoutTextPanel({ companyId }: { companyId: string }) {
   }, [companyId]);
   const below = useMemo(() => new Map((d?.templates ?? []).map((x) => [x.key, belowOccupations(x, d?.occupations ?? [])])), [d]);
   const keys = useMemo(() => picked ?? new Set((d?.templates ?? []).slice(0, SCOUT_TEXT_DEFAULT_PICK).map((x) => x.key)), [picked, d]);
-  const doc = useMemo(() => (d ? buildScoutTextDoc(d, { keys: Array.from(keys), today: todayJst() }) : ''), [d, keys]);
-  const request = useMemo(() => (d ? buildScoutTextRequest(d, keys.size) : ''), [d, keys]);
+  const doc = useMemo(() => (d ? buildScoutTextChat(d, { keys: Array.from(keys) }) : ''), [d, keys]);
+  // 選んでいる文面の番号（一覧の #）
+  const nos = useMemo(() => (d?.templates ?? []).filter((x) => keys.has(x.key)).map((x) => x.rank), [d, keys]);
 
   const head = (lead: string) => (
     <div className="card-head">
@@ -106,9 +94,9 @@ export function ScoutTextPanel({ companyId }: { companyId: string }) {
     else next.add(key);
     setPicked(next);
   };
-  const onCopy = async (kind: 'doc' | 'request') => {
-    const ok = await copyText(kind === 'doc' ? doc : request, kind === 'doc' ? docRef.current : reqRef.current);
-    setFlash(ok ? { tone: 'ok', text: t.copied[kind] } : { tone: 'error', text: t.copyFailed });
+  const onCopy = async () => {
+    const ok = await copyText(doc, docRef.current);
+    setFlash(ok ? { tone: 'ok', text: t.copied } : { tone: 'error', text: t.copyFailed });
   };
   const presets: { key: string; label: string; keys: string[] }[] = [
     { key: 'top', label: t.preset.top(SCOUT_TEXT_DEFAULT_PICK), keys: d.templates.slice(0, SCOUT_TEXT_DEFAULT_PICK).map((x) => x.key) },
@@ -183,30 +171,20 @@ export function ScoutTextPanel({ companyId }: { companyId: string }) {
             </table>
           </div>
           {d.templatesTotal > d.templates.length ? <p className="muted small">{t.truncated(d.templates.length, d.templatesTotal)}</p> : null}
+          <div className="scout-text-actions">
+            <button type="button" className="btn primary" disabled={nos.length === 0} onClick={() => void onCopy()}>
+              {t.copy}
+            </button>
+            <span className="muted small">{nos.length ? t.summary(scoutTextNos(nos), fmtInt(Array.from(doc).length)) : t.pickHint}</span>
+            <span className={`small ${flash?.tone === 'error' ? 'scout-text-flash error' : 'scout-text-flash'}`} role="status" aria-live="polite">
+              {flash?.text ?? ''}
+            </span>
+          </div>
+          <textarea ref={docRef} className="ctl scout-text-preview" readOnly value={doc} rows={18} aria-label={t.previewAria} placeholder={t.pickHint} spellCheck={false} />
         </>
       ) : (
         <div className="empty">{t.emptyNoTemplates}</div>
       )}
-      <div className="scout-text-actions">
-        <button type="button" className="btn primary" onClick={() => void onCopy('doc')}>
-          {t.copyDoc}
-        </button>
-        <button type="button" className="btn" onClick={() => download(`scout-text_${companyId}_${todayJst()}.md`, doc)}>
-          {t.download}
-        </button>
-        <span className="muted small">{t.summary(keys.size, fmtInt(Array.from(doc).length))}</span>
-        <span className={`small ${flash?.tone === 'error' ? 'scout-text-flash error' : 'scout-text-flash'}`} role="status" aria-live="polite">
-          {flash?.text ?? ''}
-        </span>
-      </div>
-      <textarea ref={docRef} className="ctl scout-text-preview" readOnly value={doc} rows={16} aria-label={t.previewAria} spellCheck={false} />
-      <h3 className="scout-text-request-title">{t.requestTitle}</h3>
-      <textarea ref={reqRef} className="ctl scout-text-request" readOnly value={request} rows={9} aria-label={t.requestAria} spellCheck={false} />
-      <div className="scout-text-actions">
-        <button type="button" className="btn" onClick={() => void onCopy('request')}>
-          {t.copyRequest}
-        </button>
-      </div>
     </section>
   );
 }

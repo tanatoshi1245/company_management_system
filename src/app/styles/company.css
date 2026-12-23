@@ -151,5 +151,4 @@ table.data.scout-text .badge + .badge { margin-left: 4px; }
 .scout-text-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 var(--s2); }
 .scout-text-flash { color: var(--good); }
 .scout-text-flash.error { color: var(--bad); }
-textarea.scout-text-preview, textarea.scout-text-request { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); line-height: 1.6; resize: vertical; background: var(--surface-low); }
-.card h3.scout-text-request-title { margin-top: var(--s5); }
+textarea.scout-text-preview { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); line-height: 1.6; resize: vertical; background: var(--surface-low); }
