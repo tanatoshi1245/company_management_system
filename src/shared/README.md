@@ -28,5 +28,5 @@ tests/shared/*.test.ts
 
 ## 2026-12-23 の追加
 - `schema/scoutText.ts`: NotebookLM 用のスカウト文面データの応答（`ScoutTextResponseSchema`）と `SCOUT_TEXT_VERSION`（この応答だけの版。`DATA_VERSION` とは別に上げる）
-- `scoutTextDoc.ts`: 応答 → NotebookLM に読み込ませる文面（Markdown。`buildScoutTextDoc`）と、NotebookLM のチャットに貼る依頼文（`buildScoutTextRequest`）。文面は表示言語に関係なく日本語（NotebookLM のソースと同じ言葉にそろえるため）
+- `scoutTextDoc.ts`: 応答 → NotebookLM のチャットに貼る文面（`buildScoutTextChat`。依頼文 + 添削するデータを 1 つにした Markdown）。文面の番号は一覧の番号（`rank`）のままで、選んだ文面だけを載せても振り直さない（依頼文の番号の並びは `scoutTextNos`）。添削に使わない情報（作成日・文面 ID・契約の情報など）は書かない。文面は表示言語に関係なく日本語（NotebookLM のソースと同じ言葉にそろえるため）
 - `marts.ts`: `STAGED_SCOUT_TEXT_MARTS`（`cms_scout_text_*` 3 表）と、`toStagingScript(script, 'scout-text')`（`npm run scout-text:staging-sql`）
