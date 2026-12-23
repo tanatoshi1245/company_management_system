@@ -1,0 +1,68 @@
+import { Hono } from 'hono';
+import type { AppEnv } from '../types';
+import { requireVerified } from '../auth/middleware';
+import { parseJson, parseParam } from '../lib/validate';
+import { logEvent } from '../lib/log';
+import { nowIso } from '../d1/db';
+import { AuditRepo } from '../d1/auditRepo';
+import { NotebookRepo, type NotebookSaved } from '../d1/notebookRepo';
+import { CompanyIdSchema } from '../../shared/schema/common';
+import { NotebookInputSchema, type NotebookResponse } from '../../shared/schema/notebook';
+import { actorOf, assertCompanyExists, clientOf, requireDb } from '../services/writeContext';
+
+/**
+ * 企業ごとの NotebookLM のノートブックへのリンク（企業詳細の「NotebookLM で開く」）。
+ * 扱うのは URL の保存と読み出しだけ。Worker は NotebookLM へ取りに行かない（リンクは利用者のブラウザが別タブで開く）。
+ * 企業は URL からだけ受け取り、保存の前にマスタにあるかを確かめる。URL は NotebookLM のノートブックの形だけを受け付ける。
+ */
+export const notebookRoutes = new Hono<AppEnv>();
+
+const toBody = (id: string, s: NotebookSaved | null): NotebookResponse => ({ companyId: id, url: s?.url ?? null, updatedBy: s?.updatedBy ?? null, updatedAt: s?.updatedAt ?? null });
+
+notebookRoutes.get('/companies/:id/notebook', async (c) => {
+  const id = parseParam(c.req.param('id'), CompanyIdSchema);
+  let saved: NotebookSaved | null = null;
+  if (c.env.CMS_DB) {
+    try {
+      saved = await new NotebookRepo(requireDb(c)).get(id);
+    } catch (e) {
+      // 表がまだ無い D1（マイグレーション 0009 の前）でも、企業ページは開けるようにする（登録は無いものとして返す）
+      if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+      logEvent('notebook.table_missing', { reqId: c.get('requestId'), companyId: id });
+    }
+  }
+  return c.json(toBody(id, saved), 200, { 'cache-control': 'private, no-store' });
+});
+
+notebookRoutes.put('/companies/:id/notebook', requireVerified, async (c) => {
+  const id = parseParam(c.req.param('id'), CompanyIdSchema);
+  const input = await parseJson(c, NotebookInputSchema);
+  const db = requireDb(c);
+  const actor = actorOf(c);
+  await assertCompanyExists(clientOf(c), id);
+  const repo = new NotebookRepo(db);
+  const before = await repo.get(id);
+  const at = nowIso();
+  await db.batch([
+    repo.upsertStmt(id, input.url, actor.email, at),
+    new AuditRepo(db).insertStmt({ at, actor: actor.email, action: before ? 'update' : 'create', entity: 'company_notebooks', entityId: id, companyId: Number(id), before: before ? { url: before.url } : null, after: { url: input.url }, requestId: actor.requestId }),
+  ]);
+  logEvent('notebook.put', { reqId: actor.requestId, actor: actor.email, companyId: id, action: before ? 'update' : 'create' });
+  return c.json(toBody(id, { url: input.url, updatedBy: actor.email, updatedAt: at }), before ? 200 : 201);
+});
+
+notebookRoutes.delete('/companies/:id/notebook', requireVerified, async (c) => {
+  const id = parseParam(c.req.param('id'), CompanyIdSchema);
+  const db = requireDb(c);
+  const actor = actorOf(c);
+  await assertCompanyExists(clientOf(c), id);
+  const repo = new NotebookRepo(db);
+  const before = await repo.get(id);
+  const at = nowIso();
+  // 形の合わない行（get は無いものとして返す）も消せるように、登録の有無にかかわらず DELETE する。監査ログは、消した中身があるときだけ
+  const stmts = [repo.deleteStmt(id)];
+  if (before) stmts.push(new AuditRepo(db).insertStmt({ at, actor: actor.email, action: 'delete', entity: 'company_notebooks', entityId: id, companyId: Number(id), before: { url: before.url }, after: null, requestId: actor.requestId }));
+  await db.batch(stmts);
+  logEvent('notebook.delete', { reqId: actor.requestId, actor: actor.email, companyId: id, existed: Boolean(before) });
+  return c.json(toBody(id, null));
+});
