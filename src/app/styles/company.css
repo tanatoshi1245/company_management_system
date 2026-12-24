@@ -150,3 +150,15 @@ dl.kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .card-head .segmented { margin-left: auto; }
 /* スカウト未利用のダッシュボード: 最多の理由のタイルは文字なので小さめにして折り返す */
 .stat .v.top-reason { font-size: var(--fs-14); white-space: normal; line-height: 1.35; padding-top: 3px; }
+
+/* NotebookLM 用のスカウト文面データ（ScoutTextPanel） */
+.scout-text-steps { margin: 0 0 var(--s3); padding-left: 1.5em; color: var(--ink-soft); font-size: var(--fs-12); line-height: 1.7; }
+.scout-text-presets { margin-bottom: var(--s2); }
+.scout-text-presets .chip { padding: 3px 10px; font-size: var(--fs-11); }
+table.data.scout-text td.subject { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.data.scout-text tbody tr[aria-selected='true'] { background: var(--dj-gold-pale); }
+table.data.scout-text .badge + .badge { margin-left: 4px; }
+.scout-text-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 var(--s2); }
+.scout-text-flash { color: var(--good); }
+.scout-text-flash.error { color: var(--bad); }
+textarea.scout-text-preview { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); line-height: 1.6; resize: vertical; background: var(--surface-low); }

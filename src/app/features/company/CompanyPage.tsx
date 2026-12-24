@@ -22,6 +22,7 @@ import { ViewsAppsPanel } from './components/ViewsAppsPanel';
 import { ScoutTrendPanel } from './components/ScoutTrendPanel';
 import { AttributePiePanel } from './components/AttributePiePanel';
 import { ScoutUnusedPanel } from './components/ScoutUnusedPanel';
+import { ScoutTextPanel } from './components/ScoutTextPanel';
 import { JobsTablePanel, jobLabelOf } from './components/JobsTablePanel';
 import { JobConditionsPanel } from './components/JobConditionsPanel';
 import { SelectionPanel } from './components/SelectionPanel';
@@ -53,7 +54,7 @@ const stateOf = (r: { data: unknown; error: Error | null; refreshing: boolean })
 /**
  * 企業詳細: ヘッダ（契約期間・契約残・最終ログインのカード）→ 絞り込みパネル（期間の粒度 月別 / 週別 / 日別・期間・アカウント種別。位置は固定で、スクロールしても上に残る）→ タブ（求人の実績 / スカウトの実績 / 選考状況）。
  * 求人の実績タブ: 実績カード → 閲覧と応募の推移 → 誰が求人を見ているか（閲覧 / 応募）→ 求人ごとの表（求人フィルタ・掲載中のみ。選ぶと同じタブと選考状況がその求人の分に）。
- * スカウトの実績タブ: 実績カード → 送信と興味あり返信の推移 → 誰にスカウトを送っているか（送信 / 興味あり）→ スカウト未利用状況。
+ * スカウトの実績タブ: 実績カード → 送信と興味あり返信の推移 → 誰にスカウトを送っているか（送信 / 興味あり）→ スカウト未利用状況 → NotebookLM 用のスカウト文面データ（ScoutTextPanel）。
  * 選考状況タブ: 面接調整中 → 採用 の 6 枚。
  * 月別: 詳細本体は period の終了月（to）で取得し、期間・アカウント・求人の切替は再取得せずにブラウザで計算する（属性の内訳と求人の表だけ別 API）。
  * 週別 / 日別（2026-11-30〜）: 期間は日付（dfrom〜dto）。カードと推移は /series（日次マート）、属性と求人の表は同じ API に日付を渡す。
@@ -196,6 +197,7 @@ export default function CompanyPage({ params }: PageProps) {
             <AttributePiePanel title={t.pieScoutTitle} help={attrHelp(t.attrWhatScout)} breakdown={breakdownAll} range={range} modes={['sent', 'replied']} state={stateOf(attrsAll)} initial={url.attr} onChange={(a) => setUrl({ attr: a === 'japanese_level' ? '' : a })} testId="pie-scout" />
           </div>
           <ScoutUnusedPanel rows={d.scoutUnused} />
+          <ScoutTextPanel companyId={id} />
         </div>
       ) : (
         <div key="selection" className="stack" role="tabpanel" id="co-panel-selection" aria-labelledby="co-tab-selection">
