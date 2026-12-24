@@ -15,7 +15,9 @@ status: active
 
 **2026-11-30 の追加 2（絞り込みパネル）**: 期間の粒度・期間・アカウントの操作を、ヘッダから `components/CompanyFilterBar.tsx`（ヘッダとタブの間。スクロールしても画面の上に残る）へ移した。上段は左から固定の順・固定の幅で 期間の粒度 → 期間（開始 / 〜 / 終了）→ アカウント。期間の枠は `.fp-period.no-step` の固定グリッド（150px / 14px / 150px）で、月・週のプルダウンと日付の入力を同じ幅に入れ替えるので、**粒度を切り替えても操作の位置が動かない**（ユーザー指示）。下段は 表示中の期間の要約（`periodLength`）・選択中の条件のチップ（アカウント / 求人 / 掲載中のみ。✕ で外す）・リセット（期間・粒度・アカウント・求人・掲載中のみ を既定へ）。パネルの部品は `src/app/components/ui/FilterPanel.tsx`（`FilterPanel` / `FilterGroup` / `FilterChip`）。**クイック選択（契約開始から / 直近 n か月・週・日）と、期間を前後へずらすボタンは、同日に外した**（ユーザー指示。スカウト未利用のダッシュボードには残している）
 
-**2026-12-23 の追加（NotebookLM のリンク）**: ヘッダのすぐ下の行（`components/CompanyLinks.tsx`）に、**「NotebookLM で開く」**（別タブ）を出す。NotebookLM の画面はアプリに埋め込めない（Google ログインが必須で、枠の中での表示を拒否する）ので、企業ごとにノートブックの URL を登録して開くだけにしている。登録・変更・削除は、書き込みできる人（Google ログイン済み）だけ。登録が無く、書き込みもできないときは何も出さない。URL は `https://notebooklm.google.com/notebook/<ID>` の形だけ（`src/shared/schema/notebook.ts`。`?authuser=` などの付け足しは落として保存する）。ノートブックの中身・共有の設定はアプリで扱わない（開けるのは、NotebookLM の側で共有されている Google アカウントだけ）
+**2026-12-24 の変更（NotebookLM の連携をスカウトの実績タブにまとめ、見られる人を絞る。ユーザー指示）**: 「NotebookLM で開く」は、**スカウトの実績タブの「NotebookLM 用のスカウト文面データ」のパネルの中（コピーのボタンの隣。`components/NotebookLink.tsx`）** に移した（それまではヘッダのすぐ下の右端にあり、見つけにくかった）。文面を出せない状態（スカウトなし・表なし）でも、パネルの見出しの下に出す。**パネルごと、見られる人（`/api/me` の `notebook` = Worker の変数 `NOTEBOOK_ALLOWED_EMAILS`）にだけ描く**（`CompanyPage.tsx`）。ほかの人には、パネルもリンクも出さず、`/scout-text`・`/notebook` の API も呼ばない（呼んでも 404）。
+
+**2026-12-23 の追加（NotebookLM のリンク）**: （位置は上の 2026-12-24 の変更を参照。部品は `components/NotebookLink.tsx`。旧 `CompanyLinks.tsx`）**「NotebookLM で開く」**（別タブ）を出す。NotebookLM の画面はアプリに埋め込めない（Google ログインが必須で、枠の中での表示を拒否する）ので、企業ごとにノートブックの URL を登録して開くだけにしている。登録・変更・削除は、書き込みできる人（Google ログイン済み）だけ。登録が無く、書き込みもできないときは何も出さない。URL は `https://notebooklm.google.com/notebook/<ID>` の形だけ（`src/shared/schema/notebook.ts`。`?authuser=` などの付け足しは落として保存する）。ノートブックの中身・共有の設定はアプリで扱わない（開けるのは、NotebookLM の側で共有されている Google アカウントだけ）
 
 **2026-12-24 の変更（NotebookLM のリンクを見られる人を絞る・共通のノートブック）**: リンクは、**Worker の変数 `NOTEBOOK_ALLOWED_EMAILS` に入っている人にだけ出す**（ユーザー指示。未設定なら誰にも出さない。`/api/me` の `notebook`。それ以外の人には、リンクの API も呼ばない・API も 404）。開く先は、企業に登録した URL。無ければ**共通のノートブック**（変数 `NOTEBOOK_URL`。`wrangler.jsonc`）で、ボタンは「この企業用のリンクを登録」になる。URL のホスト名は `notebooklm.google.com` と `notebook.google.com` の 2 つ。保存先の表が無い環境（応答の `registrable = false`）では、登録のボタンを出さない。広げるときは、変数にメールアドレスを足す（`@daijob.com` と書けばドメインの全員）。
 
@@ -36,8 +38,9 @@ status: active
 | 週別 / 日別の円グラフ・求人の表 | `/attributes` / `/jobs` に日付（`YYYY-MM-DD`）を渡す | `cms_member_attributes_daily`、`cms_company_job_daily`（+ 求人の属性は `cms_company_job_monthly`） | 同上 |
 | 求人の表の 更新日 / 掲載中のみ | `/jobs`（`rows[].updatedOn / live`） | `cms_company_job_monthly.job_updated_on / is_published_now` | jobs_all.recruitment_updated_at, active_jobs |
 | ヘッダの契約体系 | `GET /api/companies/:id`（`company.contractPlan / contractSrc / contractSrcDate / service`） | `cms_company_master.contract_plan_unified / contract_source / contract_source_date / htdb_service` | company_effect_summary_daily_contract, htdb_company_contracts |
-| NotebookLM で開く（ヘッダの下のリンク。登録・変更・削除） | `GET / PUT / DELETE /api/companies/:id/notebook` | （マートなし）D1 `company_notebooks.url` | （なし。CS が登録する URL） |
+| NotebookLM で開く（スカウトの実績タブ・文面データのパネルの中のリンク。登録・変更・削除。見られる人だけ） | `GET / PUT / DELETE /api/companies/:id/notebook` | （マートなし）D1 `company_notebooks.url` | （なし。CS が登録する URL） |
 | スカウト未利用状況（対象月・理由・補足・出所。「理由を登録する」→ `/scout-unused`） | 同上 + D1 `scout_unused_entries`（API が重ねる） | `cms_company_master.scout_unused_json` | scout_unused_companies_monthly |
+| NotebookLM 用のスカウト文面データ（スカウトの実績タブの最下部。**見られる人だけ**。`ScoutTextPanel`。文面の一覧・選択と、NotebookLM のチャットに貼る文面（依頼文 + データ）のコピー。2026-12-23〜） | `GET /api/companies/:id/scout-text` | `cms_scout_text_templates`（件名・本文・実績）/ `cms_scout_text_segments`（文面 × 受信者の職種 の属性の構成）/ `cms_scout_text_company_occ`（職種別の実績と中央値）。期間・アカウント・求人の絞り込みは掛からない（常に直近 1 年・企業全体） | scouts, scout_histories, messages, member_details, member_applications, sf_employees（`bq/scout_text/README.md`） |
 
 全体の表は [`docs/データ紐付け.md`](../../../../docs/データ紐付け.md)。
 
@@ -45,7 +48,7 @@ status: active
 `from=YYYY-MM` / `to=YYYY-MM`（期間。既定は契約開始月（窓より前なら窓の先頭）〜当月）、`account=<直接|紹介|派遣>`（アカウント種別。空 = 全体。複数アカウント企業だけ）、`tab=jobs|scout|selection`（既定 jobs）、`job=<set_id|job_id|direct>`（求人フィルタ）、`attr=<attribute_type>`（属性タブ）、`grain=week|day`（期間の粒度。空 = 月別）、`dfrom` / `dto`（週別 / 日別の期間 `YYYY-MM-DD`。空 = 既定）、`live=1`（求人の表を掲載中のみに）。詳細本体は `to` で取得し、期間・アカウントの切替は再取得しない（属性の内訳だけ別 API）。戻るとボードのフィルタが復元される（History API）。
 
 ## 編集するときの入口
-CompanyPage.tsx（URL 状態・取得。詳細本体 + 属性 API + 求人 API、タブの出し分け。タブの中身は `key={tab}` で別インスタンスにし、求人タブの 閲覧 / 応募 の選択がスカウトタブの円グラフに残らないようにする）→ companyModel.ts（期間・アカウント・求人の確定 `resolvePeriod`、スコア・累積と推移の系列（求人選択時は求人の月次）、求人の期間集計 `countJobs`、選考状況 `selection`、属性の内訳 `buildBreakdown`）→ components/（CompanyLinks（NotebookLM のリンク・月次レポートの入口）/ CompanyHeader（期間・アカウント切替）/ CompanyTabs / SummaryPanel / ViewsAppsPanel / ScoutTrendPanel / AttributePiePanel / JobsTablePanel（求人の表・テキスト検索 `filterJobRows`・フィルタ）/ JobConditionsPanel（掲載した求人の条件の円グラフ。`jobConditionRows`。求人選択時はその求人の一覧）/ SelectionPanel / ScoutUnusedPanel。TargetVsActualPanel は未使用で保管）。
+CompanyPage.tsx（URL 状態・取得。詳細本体 + 属性 API + 求人 API、タブの出し分け。タブの中身は `key={tab}` で別インスタンスにし、求人タブの 閲覧 / 応募 の選択がスカウトタブの円グラフに残らないようにする）→ companyModel.ts（期間・アカウント・求人の確定 `resolvePeriod`、スコア・累積と推移の系列（求人選択時は求人の月次）、求人の期間集計 `countJobs`、選考状況 `selection`、属性の内訳 `buildBreakdown`）→ components/（ScoutTextPanel（NotebookLM 用のスカウト文面データ。見られる人だけ）+ NotebookLink（その中の「NotebookLM で開く」と URL の登録）/ CompanyHeader（期間・アカウント切替）/ CompanyTabs / SummaryPanel / ViewsAppsPanel / ScoutTrendPanel / AttributePiePanel / JobsTablePanel（求人の表・テキスト検索 `filterJobRows`・フィルタ）/ JobConditionsPanel（掲載した求人の条件の円グラフ。`jobConditionRows`。求人選択時はその求人の一覧）/ SelectionPanel / ScoutUnusedPanel。TargetVsActualPanel は未使用で保管）。
 チャート部品は `src/app/components/charts/`（DualLineChart / PieChart。Bullet / AttributeBars / TimelineBar は未使用で保管）。
 応答の形は `src/shared/schema/company.ts`、Worker 側は `routes/companies.ts` → `services/companyService.ts` → `sql/companyDetail.ts`。
 

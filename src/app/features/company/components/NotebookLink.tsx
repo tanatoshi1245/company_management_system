@@ -7,18 +7,20 @@ import { Button } from '../../../components/ui/Button';
 import { t as tCompany } from '../locale';
 
 /**
- * 企業ページのヘッダのすぐ下の、外へのリンクの行: NotebookLM のノートブック（別タブで開く）。
- * NotebookLM の画面はアプリに埋め込めない（Google ログインが必須で、枠の中での表示を拒否する）ので、企業ごとの URL を登録して開くだけにしている。
- * URL は NotebookLM のノートブックの形（https://notebooklm.google.com/notebook/<ID>）だけ。検証は src/shared/schema/notebook.ts（Worker と同じ関数）。
- * **見られるのは、Worker の変数 NOTEBOOK_ALLOWED_EMAILS に入っている人だけ**（/api/me の notebook。それ以外の人には、読み出しもしない・何も出さない。API も 404 を返す）。
+ * 「NotebookLM で開く」（別タブ）と、企業ごとの URL の登録。NotebookLM 用のスカウト文面データのパネル（ScoutTextPanel）の、コピーのボタンの隣に出す
+ * （2026-12-24 ユーザー指示。それまではヘッダのすぐ下の右端にあり、見つけにくかった）。
+ * NotebookLM の画面はアプリに埋め込めない（Google ログインが必須で、枠の中での表示を拒否する）ので、リンクだけ。
+ * URL は NotebookLM のノートブックの形だけ。検証は src/shared/schema/notebook.ts（Worker と同じ関数）。
+ * **見られるのは、Worker の変数 NOTEBOOK_ALLOWED_EMAILS に入っている人だけ**（/api/me の notebook。パネルごと出さないので、この部品はその人にだけ描かれる。API も 404 を返す）。
  * 開く先は、この企業に登録した URL。無ければ、共通のノートブック（変数 NOTEBOOK_URL = 応答の defaultUrl）。
- * 登録・変更・削除は、その中で書き込みできる人（Google ログイン済み）だけ
+ * 登録・変更・削除は、その中で書き込みできる人（Google ログイン済み）だけ。
+ * 外側は display: contents（親の flex の行に、リンク・ボタン・入力欄が並ぶ。入力欄は 1 行を使う）
  */
-export function CompanyLinks({ companyId, notebook, canEdit }: { companyId: string; notebook: boolean; canEdit: boolean }) {
+export function NotebookLink({ companyId, canEdit }: { companyId: string; canEdit: boolean }) {
   const t = tCompany();
   const n = t.notebook;
   const url = `/api/companies/${companyId}/notebook`;
-  const res = useResource(notebook ? url : null, NotebookResponseSchema, { ttlMs: 5 * 60_000 });
+  const res = useResource(url, NotebookResponseSchema, { ttlMs: 5 * 60_000 });
   // 読めなかったとき（表がまだ無い・通信の失敗）は、登録が無いものとして出す
   const saved = res.data && res.data.companyId === companyId ? res.data : null;
   const [editing, setEditing] = useState(false);
@@ -55,25 +57,25 @@ export function CompanyLinks({ companyId, notebook, canEdit }: { companyId: stri
   };
 
   // 開く先: この企業に登録した URL。無ければ、共通のノートブック
-  const href = notebook ? (saved?.url ?? saved?.defaultUrl ?? null) : null;
+  const href = saved?.url ?? saved?.defaultUrl ?? null;
   // 登録できるのは、保存先がある環境だけ（読めなかったときは、これまでどおり出す = 押して保存できなければエラーを出す）
-  const editable = notebook && canEdit && (saved?.registrable ?? true);
+  const editable = canEdit && (saved?.registrable ?? true);
   if (!href && !editable) return null;
   return (
-    <div className="co-links-wrap">
-      <div className="co-links">
-        {href ? (
-          <a className="co-nb-open" href={href} target="_blank" rel="noopener noreferrer" title={saved?.url ? n.openTitle : n.openTitleDefault} data-testid="notebook-open">
-            {n.open}
-            <span aria-hidden="true"> ↗</span>
-          </a>
-        ) : null}
-        {editable && !editing ? (
-          <Button size="sm" variant="ghost" onClick={open} data-testid="notebook-edit">
-            {saved?.url ? n.change : href ? n.registerCompany : n.register}
-          </Button>
-        ) : null}
-      </div>
+    <div className="nb-link">
+      {href ? (
+        <a className="btn nb-open" href={href} target="_blank" rel="noopener noreferrer" title={saved?.url ? n.openTitle : n.openTitleDefault} data-testid="notebook-open">
+          {n.open}
+          <span aria-hidden="true"> ↗</span>
+        </a>
+      ) : null}
+      {editable && !editing ? (
+        <Button size="sm" variant="ghost" onClick={open} data-testid="notebook-edit">
+          {saved?.url ? n.change : href ? n.registerCompany : n.register}
+        </Button>
+      ) : null}
+      {/* 入力欄は、行のいちばん下に 1 行を使って出す（.nb-break = 行を折り返すための、高さ 0 の要素） */}
+      {editing ? <span className="nb-break" aria-hidden="true" /> : null}
       {editing ? (
         <form
           className="co-nb-form card"

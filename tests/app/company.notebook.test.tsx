@@ -5,6 +5,7 @@ import { clearResourceCache } from '../../src/app/lib/useResource';
 import { MockBqClient } from '../../src/worker/bq/mockClient';
 import { loadBoardCore, mergeBoard } from '../../src/worker/services/boardService';
 import { loadAttributes, loadCompanyCore, loadJobs, mergeCompanyDetail } from '../../src/worker/services/companyService';
+import { loadScoutText } from '../../src/worker/services/scoutTextService';
 import { mockRefreshLog } from '../../src/worker/bq/fixtures';
 import { addDays, monthOf, todayJst } from '../../src/shared/calendar/periods';
 import { monthProgress } from '../../src/shared/calendar/businessDays';
@@ -48,6 +49,8 @@ interface Store {
   registrable: boolean;
   /** NotebookLM のリンクの API を呼んだ回数 */
   reads: number;
+  /** スカウト文面データの API を呼んだ回数 */
+  textReads: number;
 }
 
 function installFetch(f: F, s: Store) {
@@ -73,6 +76,13 @@ function installFetch(f: F, s: Store) {
       const u = s.notebooks.get(nb[1]) ?? null;
       return Response.json({ companyId: nb[1], url: u, defaultUrl: s.shared, registrable: s.registrable, updatedBy: u ? VIEWER : null, updatedAt: u ? '2026-12-01T03:00:00.000Z' : null });
     }
+    const st = url.match(/^\/api\/companies\/(\d+)\/scout-text$/);
+    if (st) {
+      s.textReads += 1;
+      if (!s.allowed) return Response.json({ error: 'nf', code: 'notFound' }, { status: 404 });
+      const body = await loadScoutText(f.client, st[1]);
+      if (body) return Response.json(body);
+    }
     const sub = url.match(/^\/api\/companies\/(\d+)\/(attributes|jobs)\?(.*)$/);
     if (sub) {
       const q = new URLSearchParams(sub[3]);
@@ -88,24 +98,26 @@ function installFetch(f: F, s: Store) {
   }) as typeof fetch;
 }
 
-describe('企業詳細: NotebookLM のリンク（登録して、別タブで開く）', () => {
+describe('企業詳細・スカウトの実績タブ: NotebookLM の連携（文面データのパネルと、その中の「NotebookLM で開く」）', () => {
   let f: F;
   let s: Store;
   beforeEach(async () => {
     clearResourceCache();
     setLang('ja');
     f = await fixtures();
-    s = { notebooks: new Map(), sends: [], canEdit: true, failRead: false, allowed: true, shared: null, registrable: true, reads: 0 };
+    s = { notebooks: new Map(), sends: [], canEdit: true, failRead: false, allowed: true, shared: null, registrable: true, reads: 0, textReads: 0 };
     installFetch(f, s);
   });
   afterEach(() => {
     cleanup();
     setLang('ja');
   });
-  const openPage = async (path = `/companies/${f.co.id}`) => {
+  // リンクは、スカウトの実績タブの「NotebookLM 用のスカウト文面データ」のパネルの中
+  const openPage = async (path = `/companies/${f.co.id}?tab=scout`) => {
     window.history.replaceState(null, '', path);
     render(<App />);
-    await waitFor(() => expect(screen.getByTestId('summary-jobs')).toBeTruthy(), { timeout: 8000 });
+    await waitFor(() => expect(screen.getByTestId('summary-scout')).toBeTruthy(), { timeout: 8000 });
+    if (s.allowed) await screen.findByTestId('scout-text');
   };
 
   it('登録が無いときは「NotebookLM のリンクを登録」。URL を貼って保存すると、別タブで開くリンクになる。変更・削除もできる', async () => {
@@ -162,18 +174,17 @@ describe('企業詳細: NotebookLM のリンク（登録して、別タブで開
     await openPage();
     expect(screen.queryByTestId('notebook-open')).toBeNull();
     expect(screen.queryByTestId('notebook-edit')).toBeNull();
-    expect(document.querySelector('.co-links')).toBeNull();
+    expect(screen.getByTestId('scout-text')).toBeTruthy();
   });
 
   it('リンクの読み出しに失敗しても、企業ページはそのまま開ける', async () => {
     s.failRead = true;
     await openPage();
     expect(screen.queryByTestId('notebook-open')).toBeNull();
-    const row = document.querySelector('.co-links')!;
-    expect(row.textContent).toContain('NotebookLM のリンクを登録');
+    expect(screen.getByTestId('scout-text').textContent).toContain('NotebookLM のリンクを登録');
   });
 
-  it('見られる人でなければ、何も出さない・リンクの API も呼ばない（登録があっても、共通のノートブックがあっても）', async () => {
+  it('見られる人でなければ、文面データのパネルもリンクも出さない・どちらの API も呼ばない（登録があっても、共通のノートブックがあっても）', async () => {
     s.allowed = false;
     s.shared = SHARED;
     s.notebooks.set(f.co.id, URL1);
@@ -181,10 +192,12 @@ describe('企業詳細: NotebookLM のリンク（登録して、別タブで開
     await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(([u]) => String(u).startsWith('/api/me'))).toBe(true));
     expect(screen.queryByTestId('notebook-open')).toBeNull();
     expect(screen.queryByTestId('notebook-edit')).toBeNull();
-    expect(document.querySelector('.co-links')).toBeNull();
+    expect(screen.queryByTestId('scout-text')).toBeNull();
+    expect(document.body.textContent).not.toContain('NotebookLM');
     expect(document.body.innerHTML).not.toContain('notebook.google.com');
     expect(document.body.innerHTML).not.toContain('notebooklm.google.com');
     expect(s.reads).toBe(0);
+    expect(s.textReads).toBe(0);
   });
 
   it('共通のノートブック: 企業に登録が無ければ共通のノートブックを開く。企業用のリンクを登録するとそちらを開き、削除すると共通に戻る', async () => {
@@ -217,7 +230,7 @@ describe('企業詳細: NotebookLM のリンク（登録して、別タブで開
 
   it('英語の画面', async () => {
     s.notebooks.set(f.co.id, URL1);
-    await openPage(`/en/companies/${f.co.id}`);
+    await openPage(`/en/companies/${f.co.id}?tab=scout`);
     expect((await screen.findByTestId('notebook-open')).textContent).toContain('Open in NotebookLM');
     fireEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByLabelText('NotebookLM notebook URL')).toBeTruthy();

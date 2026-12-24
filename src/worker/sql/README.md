@@ -22,6 +22,7 @@ status: active
 | companyDetail.ts（8 ビルダー: company_master_one / company_monthly_one / daily_usage / scout_cohort / application_cohort / member_attributes / bench_series / company_login_one） | cms_company_master, cms_company_monthly, cms_company_daily_usage, cms_scout_cohort_status, cms_application_cohort_status, cms_scout_member_attributes_monthly, cms_industry_benchmark_monthly, cms_company_login | 各マート README |
 | companyDetail.ts（2026-11-30 追加: company_daily / company_job_daily_one / company_jobs_daily / member_attributes_daily。週別 / 日別） | cms_company_daily, cms_company_job_daily（+ 求人の属性は cms_company_job_monthly）, cms_member_attributes_daily | 各マート README |
 | scoutUnused.ts（scout_unused_merge = 書き込み / scout_unused_by_month / scout_unused_stats / company_owners） | scout_unused_companies_monthly（MERGE。テスト環境では実行しない）, cms_company_master, cms_scout_unused_monthly | scout_unused_companies_monthly |
+| scoutText.ts（scout_text_templates / scout_text_segments / scout_text_company_occ） | `cms_scout_text_templates` / `cms_scout_text_segments` / `cms_scout_text_company_occ`（`@company_id`・`@limit`。前 2 つは `maximumBytesBilled` 64 MB。表は約 11 MB で `company_id` クラスタ） | `bq/scout_text/README.md` |
 
 ## テスト
 tests/worker/sql.test.ts（@param 以外のリテラルが無いこと）
