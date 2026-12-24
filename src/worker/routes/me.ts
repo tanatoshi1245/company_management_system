@@ -4,6 +4,7 @@ import { isMock } from '../env';
 import { asD1 } from '../d1/db';
 import { SettingsRepo } from '../d1/settingsRepo';
 import type { MeResponse } from '../../shared/schema/me';
+import { notebookAllowed } from '../services/notebookAccess';
 
 export const meRoutes = new Hono<AppEnv>();
 
@@ -21,6 +22,7 @@ meRoutes.get('/me', async (c) => {
     ownerUserId: null,
     overrideCompanyIds,
     canEdit: Boolean(identity?.verified && c.env.CMS_DB),
+    notebook: notebookAllowed(c.env, identity),
     ...(mode === 'google' ? { loginUrl: '/auth/login', logoutUrl: '/auth/logout' } : {}),
   };
   return c.json(body);

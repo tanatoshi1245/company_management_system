@@ -6,6 +6,8 @@ dist/
 work/
 /tmp/
 *.log
+# 型チェック（tsc）が作る作業ファイル
+*.tsbuildinfo
 # 鍵・認証情報はリポジトリに置かない（git ls-files でも確認する）
 *.pem
 *.p12

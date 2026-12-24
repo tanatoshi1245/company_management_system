@@ -11,6 +11,7 @@ import type { HealthResponse } from '../../shared/schema/me';
 import { vertexConfigured } from '../ai/vertex';
 import { aiFireDiagnostics } from '../ai/fire';
 import { scoutEngineOf } from '../ai/scout/session';
+import { defaultNotebookUrl, notebookAllowCount } from '../services/notebookAccess';
 
 export const healthRoutes = new Hono<AppEnv>();
 
@@ -32,6 +33,7 @@ healthRoutes.get('/health', (c) => {
     build: BUILD_ID,
     appEnv: c.env.APP_ENV?.trim() || 'production',
     csDeck: csDeckEnabled(c.env),
+    notebook: { urlConfigured: defaultNotebookUrl(c.env) !== null, allowCount: notebookAllowCount(c.env) },
   };
   return c.json(body);
 });

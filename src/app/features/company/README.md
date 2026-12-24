@@ -17,6 +17,8 @@ status: active
 
 **2026-12-23 の追加（NotebookLM のリンク）**: ヘッダのすぐ下の行（`components/CompanyLinks.tsx`。月次レポートの入口と同じ行）に、**「NotebookLM で開く」**（別タブ）を出す。NotebookLM の画面はアプリに埋め込めない（Google ログインが必須で、枠の中での表示を拒否する）ので、企業ごとにノートブックの URL を登録して開くだけにしている。登録・変更・削除は、書き込みできる人（Google ログイン済み）だけ。登録が無く、書き込みもできないときは何も出さない。URL は `https://notebooklm.google.com/notebook/<ID>` の形だけ（`src/shared/schema/notebook.ts`。`?authuser=` などの付け足しは落として保存する）。ノートブックの中身・共有の設定はアプリで扱わない（開けるのは、NotebookLM の側で共有されている Google アカウントだけ）
 
+**2026-12-24 の変更（NotebookLM のリンクを見られる人を絞る・共通のノートブック）**: リンクは、**Worker の変数 `NOTEBOOK_ALLOWED_EMAILS` に入っている人にだけ出す**（ユーザー指示。未設定なら誰にも出さない。`/api/me` の `notebook`。それ以外の人には、リンクの API も呼ばない・API も 404）。開く先は、企業に登録した URL。無ければ**共通のノートブック**（変数 `NOTEBOOK_URL`。`wrangler.jsonc`）で、ボタンは「この企業用のリンクを登録」になる。URL のホスト名は `notebooklm.google.com` と `notebook.google.com` の 2 つ。保存先の表が無い環境（応答の `registrable = false`）では、登録のボタンを出さない。広げるときは、変数にメールアドレスを足す（`@daijob.com` と書けばドメインの全員）。
+
 ## 依存するデータ（画面要素 → API → マート列 → BQ 元テーブル）
 | 画面要素 | API | マート.列 | BQ 元テーブル |
 |---|---|---|---|

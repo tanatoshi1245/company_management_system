@@ -145,7 +145,7 @@ export default function CompanyPage({ params }: PageProps) {
   return (
     <div className={res.refreshing ? 'visually-dim' : ''}>
       <CompanyHeader d={d} />
-      <CompanyLinks companyId={id} deck={Boolean(meta?.csDeck)} canEdit={Boolean(me?.canEdit)} />
+      <CompanyLinks companyId={id} deck={Boolean(meta?.csDeck)} notebook={Boolean(me?.notebook)} canEdit={Boolean(me?.canEdit)} />
       <CompanyFilterBar
         d={d}
         sel={sel}

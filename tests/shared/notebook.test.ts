@@ -13,6 +13,13 @@ describe('normalizeNotebookUrl / NotebookInputSchema', () => {
     expect(normalizeNotebookUrl('HTTPS://NotebookLM.Google.com/notebook/abc_DEF-123')).toBe('https://notebooklm.google.com/notebook/abc_DEF-123');
   });
 
+  it('ホスト名は notebooklm.google.com と notebook.google.com の 2 つ。貼り付けたホスト名のまま保存する', () => {
+    const g = 'https://notebook.google.com/notebook/11111111-2222-4333-8444-555555555555';
+    expect(normalizeNotebookUrl(g)).toBe(g);
+    expect(normalizeNotebookUrl(`${g}?authuser=1#x`)).toBe(g);
+    expect(NotebookInputSchema.parse({ url: g })).toEqual({ url: g });
+  });
+
   it('ノートブックの URL でないものは通さない（別のサイト・似たホスト名・http・javascript:・ノートブック以外のページ）', () => {
     const bad = [
       '',
@@ -25,6 +32,9 @@ describe('normalizeNotebookUrl / NotebookInputSchema', () => {
       'https://notebooklm.google.com:8443/notebook/abc',
       'https://user:pass@notebooklm.google.com/notebook/abc',
       'https://notebooklm.google.com.example.com/notebook/abc',
+      'https://notebook.google.com.example.com/notebook/abc',
+      'https://notebook.google.co/notebook/abc',
+      'https://evilnotebook.google.com/notebook/abc',
       'https://example.com/notebook/abc',
       'https://example.com/?next=https://notebooklm.google.com/notebook/abc',
       'https://docs.google.com/notebook/abc',
