@@ -14,6 +14,7 @@ import { fmtMonthShort } from '../../../shared/calendar/periods';
 import { companyTypeLabel } from '../../../shared/i18n/labels';
 import { buildBreakdown, cvRate, resolvePeriod, useCompanyModel, type CompanyTab } from './companyModel';
 import { CompanyHeader } from './components/CompanyHeader';
+import { CompanyLinks } from './components/CompanyLinks';
 import { CompanyFilterBar, type PeriodPatch } from './components/CompanyFilterBar';
 import { CompanyTabs } from './components/CompanyTabs';
 import { SummaryPanel } from './components/SummaryPanel';
@@ -59,7 +60,7 @@ const stateOf = (r: { data: unknown; error: Error | null; refreshing: boolean })
  * 契約時の目標との比較（TargetVsActualPanel）は 2026-10-27 から非表示（ファイルは残す）
  */
 export default function CompanyPage({ params }: PageProps) {
-  const { meta } = useSession();
+  const { me, meta } = useSession();
   const t = tCompany();
   const c0 = tc();
   const [url, setUrl] = useUrlState(UrlSchema, URL_DEFAULTS);
@@ -137,6 +138,7 @@ export default function CompanyPage({ params }: PageProps) {
   return (
     <div className={res.refreshing ? 'visually-dim' : ''}>
       <CompanyHeader d={d} />
+      <CompanyLinks companyId={id} notebook={Boolean(me?.notebook)} canEdit={Boolean(me?.canEdit)} />
       <CompanyFilterBar
         d={d}
         sel={sel}
