@@ -13,12 +13,13 @@ CREATE TABLE IF NOT EXISTS cs_decks (
 -- audit_log の entity に cs_decks を追加（SQLite は CHECK を変更できないので作り直す。0003 と同じ書き方）。
 -- AI 機能の entity（ai_jobs・ai_scout_drafts・ai_scout_models）も並べておく: テスト環境の D1 には、その行がすでにあるため
 -- （本番の D1 には無いが、あっても困らない）。AI 機能の 0004・0005 の CHECK にも cs_decks を足してある（後から本番へ適用しても、cs_decks の行が残るように）。
+-- company_notebooks（0009）も並べてある: 0009 を先に適用した D1（本番）へ後からこの 0007 を適用しても、その行が残るように（2026-12-24）。
 CREATE TABLE audit_log_v7 (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL,
   actor_email TEXT NOT NULL,
   action TEXT NOT NULL CHECK (action IN ('create', 'update', 'delete')),
-  entity TEXT NOT NULL CHECK (entity IN ('company_targets', 'company_settings', 'plan_target_defaults', 'app_meta', 'scout_unused_entries', 'ai_jobs', 'ai_scout_drafts', 'ai_scout_models', 'cs_decks')),
+  entity TEXT NOT NULL CHECK (entity IN ('company_targets', 'company_settings', 'plan_target_defaults', 'app_meta', 'scout_unused_entries', 'ai_jobs', 'ai_scout_drafts', 'ai_scout_models', 'cs_decks', 'company_notebooks')),
   entity_id TEXT NOT NULL,
   company_id INTEGER,
   before_json TEXT,

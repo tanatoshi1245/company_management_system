@@ -117,8 +117,8 @@ tests/                vitest（worker / shared / app / repo）。helpers/fakeD1.
 | PUT / DELETE /api/scout-unused/:companyId/:month、POST /api/scout-unused/sync | verified + 同一オリジン | スカウト未利用の理由・補足の登録・削除（D1 + 監査ログを 1 batch → BigQuery MERGE）、未反映の再同期 |
 | GET /api/companies/:id/cs-deck/:month/:scene | session | 月次レポートの、保存した入力（D1 `cs_decks`。企業 × 対象月 × 場面（`regular` / `renewal`）。無ければ `input: null`。古い版の行は読み替える）。出していない環境では 404 |
 | PUT /api/companies/:id/cs-deck/:month/:scene | verified + 同一オリジン | 月次レポートの入力の保存（`CsDeckInput` v2。zod strict・企業の確認・監査ログと同じ batch） |
-| GET /api/companies/:id/notebook | session | 企業ごとの NotebookLM のノートブックへのリンク（D1 `company_notebooks`。無ければ `url: null`。ノートブックの URL の形でない行は返さない）。2026-12-23〜 |
-| PUT / DELETE /api/companies/:id/notebook | verified + 同一オリジン | NotebookLM のリンクの登録・変更・削除（URL は `https://notebooklm.google.com/notebook/<ID>` の形だけ。zod strict・企業の確認・監査ログと同じ batch）。Worker は NotebookLM へ取りに行かない |
+| GET /api/companies/:id/notebook | session + 見られる人 | 企業ごとの NotebookLM のノートブックへのリンク（D1 `company_notebooks`。無ければ `url: null`。ノートブックの URL の形でない行は返さない）。2026-12-23〜。**見られる・登録できるのは、Worker の変数 `NOTEBOOK_ALLOWED_EMAILS`（メールアドレス。カンマ区切り。リポジトリには書かない）に入っている人だけ（2026-12-24〜。未設定なら誰にも出さない。それ以外の人には 404 = 共通の URL も返さない）**。`defaultUrl` = 共通のノートブック（変数 `NOTEBOOK_URL`。企業に登録が無いときに開く）、`registrable` = 企業ごとの登録ができるか（保存先の表がある） |
+| PUT / DELETE /api/companies/:id/notebook | verified + 同一オリジン + 見られる人 | NotebookLM のリンクの登録・変更・削除（URL は `https://notebooklm.google.com/notebook/<ID>` か `https://notebook.google.com/notebook/<ID>` の形だけ。zod strict・企業の確認・監査ログと同じ batch）。Worker は NotebookLM へ取りに行かない |
 | POST /api/admin/cache/bump | verified | Worker キャッシュの破棄（cache_epoch +1） |
 
 エラーは `{error, code, details?}`（code: noSession / notAllowed / authConfig / readOnly / csrf / badRequest / notFound / bq / noCredentials / storage / internal）。詳細は `src/worker/routes/README.md`。

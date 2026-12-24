@@ -40,7 +40,7 @@
 |---|---|
 | テスト環境に出す / 本番に出す | [`docs/リリースフロー.md`](./docs/リリースフロー.md) |
 | 月次レポート（CS 向けのスライド作成。`/cs-deck`。本番以外だけ）のスライドを直す・足す | [`docs/月次レポート.md`](./docs/月次レポート.md) → `src/app/features/csDeck/slides/README.md`（1 枚 = 1 フォルダ。文言は `text.ts` に日本語 / 英語の両方）。型（前金 / 成果報酬 × 定例 / 更新）ごとの並び = `src/shared/csDeck/presets.ts`、候補の規則 = `insights.ts`、契約更新の日付 = `renewal.ts`（Salesforce の Flow と同じロジック。片方だけ変えない）。金額は税抜で出す |
-| 企業詳細の「NotebookLM で開く」（企業ごとのノートブックの URL。埋め込みはできないのでリンクだけ） | `src/app/features/company/components/CompanyLinks.tsx` → `src/shared/schema/notebook.ts`（URL の検証。ホスト名は固定）→ `src/worker/routes/notebook.ts` → D1 `company_notebooks` |
+| 企業詳細の「NotebookLM で開く」（埋め込みはできないのでリンクだけ。**見られるのは Worker の変数 `NOTEBOOK_ALLOWED_EMAILS` の人だけ = 未設定なら誰にも出ない。メールアドレスはリポジトリに書かない**。開く先は企業ごとの URL、無ければ共通のノートブック = `wrangler.jsonc` の `NOTEBOOK_URL`） | `src/app/features/company/components/CompanyLinks.tsx` → `src/shared/schema/notebook.ts`（URL の検証。ホスト名は固定）→ `src/worker/services/notebookAccess.ts`（見られる人の判定）→ `src/worker/routes/notebook.ts` → D1 `company_notebooks` |
 | 画面の文言（日本語 / 英語） | 各 feature の `locale.ts`、共通は `src/app/i18n/common.ts`、値の英訳は `src/shared/i18n/values.ts` |
 | ボードの列・指標を足す | `src/shared/metrics/definitions.ts` → `bq/marts/scheduled_query.sql`（列）→ `src/worker/sql/companyMonthly.ts` → `src/shared/schema/board.ts` → `features/home/components/CompanyBoard.tsx` |
 | 判定の閾値 | `src/shared/metrics/{pace,heatmap,health}.ts` |

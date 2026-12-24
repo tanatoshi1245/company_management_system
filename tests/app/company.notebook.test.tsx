@@ -14,6 +14,8 @@ import { setLang } from '../../src/shared/i18n/lang';
 const VIEWER = 'cs@daijob.com';
 const URL1 = 'https://notebooklm.google.com/notebook/0a1b2c3d-4e5f-6789-abcd-ef0123456789';
 const URL2 = 'https://notebooklm.google.com/notebook/ffffffff-0000-1111-2222-333333333333';
+/** 共通のノートブック（Worker の変数 NOTEBOOK_URL） */
+const SHARED = 'https://notebook.google.com/notebook/11111111-2222-4333-8444-555555555555';
 
 async function fixtures() {
   const today = todayJst();
@@ -39,6 +41,14 @@ interface Store {
   csDeck: boolean;
   /** true のとき、NotebookLM のリンクの読み出しが失敗する（表が無い・通信の失敗） */
   failRead: boolean;
+  /** NotebookLM のリンクを見られる人か（/api/me の notebook = Worker の変数 NOTEBOOK_ALLOWED_EMAILS） */
+  allowed: boolean;
+  /** 共通のノートブック（未設定なら null） */
+  shared: string | null;
+  /** 企業ごとの登録ができるか（保存先の表がある） */
+  registrable: boolean;
+  /** NotebookLM のリンクの API を呼んだ回数 */
+  reads: number;
 }
 
 function installFetch(f: F, s: Store) {
@@ -46,10 +56,13 @@ function installFetch(f: F, s: Store) {
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url.startsWith('/api/meta')) return Response.json({ ...f.meta, csDeck: s.csDeck });
-    if (url.startsWith('/api/me')) return Response.json({ email: VIEWER, name: 'テスト', verified: s.canEdit, authMode: s.canEdit ? 'google' : 'mock', mock: true, ownerUserId: null, overrideCompanyIds: [], canEdit: s.canEdit });
+    if (url.startsWith('/api/me')) return Response.json({ email: VIEWER, name: 'テスト', verified: s.canEdit, authMode: s.canEdit ? 'google' : 'mock', mock: true, ownerUserId: null, overrideCompanyIds: [], canEdit: s.canEdit, notebook: s.allowed });
     if (url.startsWith('/api/board')) return Response.json(f.board);
     const nb = url.match(/^\/api\/companies\/(\d+)\/notebook$/);
     if (nb) {
+      s.reads += 1;
+      // 見られない人には、入口ごと無いものとして返す（Worker と同じ）
+      if (!s.allowed) return Response.json({ error: 'nf', code: 'notFound' }, { status: 404 });
       const body = init?.body ? (JSON.parse(String(init.body)) as { url?: string }) : undefined;
       if (method === 'GET') {
         if (s.failRead) return Response.json({ error: 'x', code: 'internal' }, { status: 500 });
@@ -59,7 +72,7 @@ function installFetch(f: F, s: Store) {
         else s.notebooks.delete(nb[1]);
       }
       const u = s.notebooks.get(nb[1]) ?? null;
-      return Response.json({ companyId: nb[1], url: u, updatedBy: u ? VIEWER : null, updatedAt: u ? '2026-12-01T03:00:00.000Z' : null });
+      return Response.json({ companyId: nb[1], url: u, defaultUrl: s.shared, registrable: s.registrable, updatedBy: u ? VIEWER : null, updatedAt: u ? '2026-12-01T03:00:00.000Z' : null });
     }
     const sub = url.match(/^\/api\/companies\/(\d+)\/(attributes|jobs)\?(.*)$/);
     if (sub) {
@@ -83,7 +96,7 @@ describe('企業詳細: NotebookLM のリンク（登録して、別タブで開
     clearResourceCache();
     setLang('ja');
     f = await fixtures();
-    s = { notebooks: new Map(), sends: [], canEdit: true, csDeck: false, failRead: false };
+    s = { notebooks: new Map(), sends: [], canEdit: true, csDeck: false, failRead: false, allowed: true, shared: null, registrable: true, reads: 0 };
     installFetch(f, s);
   });
   afterEach(() => {
@@ -161,6 +174,60 @@ describe('企業詳細: NotebookLM のリンク（登録して、別タブで開
     const row = document.querySelector('.co-links')!;
     expect(row.textContent).toContain('NotebookLM のリンクを登録');
     expect(row.querySelector(`a[href="/cs-deck?company=${f.co.id}"]`)?.textContent).toBe('月次レポートを作る');
+  });
+
+  it('見られる人でなければ、何も出さない・リンクの API も呼ばない（登録があっても、共通のノートブックがあっても）。月次レポートの入口はそのまま', async () => {
+    s.allowed = false;
+    s.shared = SHARED;
+    s.notebooks.set(f.co.id, URL1);
+    await openPage();
+    await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(([u]) => String(u).startsWith('/api/me'))).toBe(true));
+    expect(screen.queryByTestId('notebook-open')).toBeNull();
+    expect(screen.queryByTestId('notebook-edit')).toBeNull();
+    expect(document.querySelector('.co-links')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('notebook.google.com');
+    expect(document.body.innerHTML).not.toContain('notebooklm.google.com');
+    expect(s.reads).toBe(0);
+
+    cleanup();
+    clearResourceCache();
+    s.csDeck = true;
+    await openPage();
+    const row = await waitFor(() => {
+      const el = document.querySelector('.co-links');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(row.textContent).toBe('月次レポートを作る');
+    expect(s.reads).toBe(0);
+  });
+
+  it('共通のノートブック: 企業に登録が無ければ共通のノートブックを開く。企業用のリンクを登録するとそちらを開き、削除すると共通に戻る', async () => {
+    s.shared = SHARED;
+    await openPage();
+    const link = (await screen.findByTestId('notebook-open')) as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe(SHARED);
+    expect(link.target).toBe('_blank');
+    expect(link.rel).toBe('noopener noreferrer');
+    expect(link.title).toContain('共通');
+    fireEvent.click(screen.getByRole('button', { name: 'この企業用のリンクを登録' }));
+    const input = screen.getByLabelText('NotebookLM のノートブックの URL') as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(screen.getByText(/共通のノートブックを開きます/)).toBeTruthy();
+    fireEvent.change(input, { target: { value: URL1 } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(screen.getByTestId('notebook-open').getAttribute('href')).toBe(URL1));
+    fireEvent.click(screen.getByRole('button', { name: '変更' }));
+    fireEvent.click(screen.getByRole('button', { name: '登録を削除' }));
+    await waitFor(() => expect(screen.getByTestId('notebook-open').getAttribute('href')).toBe(SHARED));
+  });
+
+  it('保存先がまだ無い環境（registrable = false）: 共通のノートブックを開くリンクだけ。登録のボタンは出さない', async () => {
+    s.shared = SHARED;
+    s.registrable = false;
+    await openPage();
+    expect((await screen.findByTestId('notebook-open')).getAttribute('href')).toBe(SHARED);
+    expect(screen.queryByTestId('notebook-edit')).toBeNull();
   });
 
   it('英語の画面', async () => {

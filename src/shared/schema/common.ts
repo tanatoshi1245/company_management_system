@@ -13,8 +13,9 @@ import { isYmd } from '../calendar/periods';
  *   26: /api/meta に csDeck（月次レポートを出しているか）、/api/health に build（出ている版）を追加。月次レポートの入力の保存（/api/companies/:id/cs-deck/:month）（2026-12-02）
  *   27: 月次レポートの入力の保存を、場面ごとに（/api/companies/:id/cs-deck/:month/:scene。応答に scene）。入力の形を v2 に（2026-12-16）
  *   28: 企業ごとの NotebookLM のノートブックへのリンク（/api/companies/:id/notebook）を追加（2026-12-23）
+ *   29: NotebookLM のリンクを、見られる人だけに（/api/me に notebook、/api/health に notebook）。応答に defaultUrl（共通のノートブック）（2026-12-24）
  */
-export const DATA_VERSION = 28;
+export const DATA_VERSION = 29;
 
 export const MonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'YYYY-MM で指定してください');
 export const YmdSchema = z.string().refine((s) => isYmd(s), 'YYYY-MM-DD で指定してください');

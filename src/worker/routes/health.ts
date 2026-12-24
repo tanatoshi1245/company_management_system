@@ -8,6 +8,7 @@ import { DATA_VERSION } from '../../shared/schema/common';
 import { BUILD_ID } from '../../shared/build';
 import { csDeckEnabled } from '../csDeck/enabled';
 import type { HealthResponse } from '../../shared/schema/me';
+import { defaultNotebookUrl, notebookAllowCount } from '../services/notebookAccess';
 
 export const healthRoutes = new Hono<AppEnv>();
 
@@ -28,6 +29,7 @@ healthRoutes.get('/health', (c) => {
     build: BUILD_ID,
     appEnv: c.env.APP_ENV?.trim() || 'production',
     csDeck: csDeckEnabled(c.env),
+    notebook: { urlConfigured: defaultNotebookUrl(c.env) !== null, allowCount: notebookAllowCount(c.env) },
   };
   return c.json(body);
 });
