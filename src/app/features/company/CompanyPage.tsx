@@ -14,7 +14,6 @@ import { fmtMonthShort } from '../../../shared/calendar/periods';
 import { companyTypeLabel } from '../../../shared/i18n/labels';
 import { buildBreakdown, cvRate, resolvePeriod, useCompanyModel, type CompanyTab } from './companyModel';
 import { CompanyHeader } from './components/CompanyHeader';
-import { CompanyLinks } from './components/CompanyLinks';
 import { CompanyFilterBar, type PeriodPatch } from './components/CompanyFilterBar';
 import { CompanyTabs } from './components/CompanyTabs';
 import { SummaryPanel } from './components/SummaryPanel';
@@ -139,7 +138,6 @@ export default function CompanyPage({ params }: PageProps) {
   return (
     <div className={res.refreshing ? 'visually-dim' : ''}>
       <CompanyHeader d={d} />
-      <CompanyLinks companyId={id} notebook={Boolean(me?.notebook)} canEdit={Boolean(me?.canEdit)} />
       <CompanyFilterBar
         d={d}
         sel={sel}
@@ -197,7 +195,8 @@ export default function CompanyPage({ params }: PageProps) {
             <AttributePiePanel title={t.pieScoutTitle} help={attrHelp(t.attrWhatScout)} breakdown={breakdownAll} range={range} modes={['sent', 'replied']} state={stateOf(attrsAll)} initial={url.attr} onChange={(a) => setUrl({ attr: a === 'japanese_level' ? '' : a })} testId="pie-scout" />
           </div>
           <ScoutUnusedPanel rows={d.scoutUnused} />
-          <ScoutTextPanel companyId={id} />
+          {/* NotebookLM の連携（文面データ +「NotebookLM で開く」）は、見られる人にだけ（/api/me の notebook = Worker の変数 NOTEBOOK_ALLOWED_EMAILS）。ほかの人には API も 404 */}
+          {me?.notebook ? <ScoutTextPanel companyId={id} canEdit={Boolean(me.canEdit)} /> : null}
         </div>
       ) : (
         <div key="selection" className="stack" role="tabpanel" id="co-panel-selection" aria-labelledby="co-tab-selection">

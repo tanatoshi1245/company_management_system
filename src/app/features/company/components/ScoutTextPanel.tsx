@@ -8,6 +8,7 @@ import { fmtInt } from '../../../lib/format';
 import { Help } from '../../../components/ui/Help';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { ts } from '../locale.scoutText';
+import { NotebookLink } from './NotebookLink';
 
 /** 既定で選んでおく文面の数（送信の多い順） */
 export const SCOUT_TEXT_DEFAULT_PICK = 5;
@@ -35,9 +36,11 @@ async function copyText(text: string, fallback: HTMLTextAreaElement | null): Pro
 /**
  * NotebookLM 用のスカウト文面データ（スカウトの実績タブ）。
  * 企業が直近 1 年に送った新規スカウトの文面（マスク済み）と実績・受信者の属性の構成を、NotebookLM のチャットに貼る文面（依頼文 + 添削するデータ）にまとめ、1 回でコピーできる。
+ * コピーのボタンの隣に「NotebookLM で開く」（NotebookLink。貼る先をそのまま開ける。文面を出せない状態でも、見出しの下に出す）。
+ * **このパネルは、見られる人（/api/me の notebook）にだけ描く**（CompanyPage。API も、ほかの人には 404）。
  * 依頼文に書く文面の番号は、一覧の # のまま（選んだ番号がそのまま出る）。文面の組み立ては src/shared/scoutTextDoc.ts（日本語だけ）。データ = GET /api/companies/:id/scout-text
  */
-export function ScoutTextPanel({ companyId }: { companyId: string }) {
+export function ScoutTextPanel({ companyId, canEdit }: { companyId: string; canEdit: boolean }) {
   const t = ts();
   const res = useResource(`/api/companies/${companyId}/scout-text`, ScoutTextResponseSchema, { ttlMs: 10 * 60_000 });
   const d: ScoutTextResponse | null = res.data;
@@ -63,12 +66,19 @@ export function ScoutTextPanel({ companyId }: { companyId: string }) {
       <span className="lead">{lead}</span>
     </div>
   );
+  // 文面を出せない状態でも、NotebookLM は開けるようにする
+  const linkOnly = (
+    <div className="scout-text-actions">
+      <NotebookLink companyId={companyId} canEdit={canEdit} />
+    </div>
+  );
   if (res.error) {
     const code = res.error instanceof ApiError ? res.error.code : 'error';
     return (
       <section className="card" aria-label={t.title} data-testid="scout-text">
         {head('')}
         <div className="empty">{code === 'bq' ? t.pending : t.loadError}</div>
+        {linkOnly}
       </section>
     );
   }
@@ -85,6 +95,7 @@ export function ScoutTextPanel({ companyId }: { companyId: string }) {
       <section className="card" aria-label={t.title} data-testid="scout-text">
         {head('')}
         <div className="empty">{t.emptyNoScouts}</div>
+        {linkOnly}
       </section>
     );
   }
@@ -175,6 +186,7 @@ export function ScoutTextPanel({ companyId }: { companyId: string }) {
             <button type="button" className="btn primary" disabled={nos.length === 0} onClick={() => void onCopy()}>
               {t.copy}
             </button>
+            <NotebookLink companyId={companyId} canEdit={canEdit} />
             <span className="muted small">{nos.length ? t.summary(scoutTextNos(nos), fmtInt(Array.from(doc).length)) : t.pickHint}</span>
             <span className={`small ${flash?.tone === 'error' ? 'scout-text-flash error' : 'scout-text-flash'}`} role="status" aria-live="polite">
               {flash?.text ?? ''}
@@ -183,7 +195,10 @@ export function ScoutTextPanel({ companyId }: { companyId: string }) {
           <textarea ref={docRef} className="ctl scout-text-preview" readOnly value={doc} rows={18} aria-label={t.previewAria} placeholder={t.pickHint} spellCheck={false} />
         </>
       ) : (
-        <div className="empty">{t.emptyNoTemplates}</div>
+        <>
+          <div className="empty">{t.emptyNoTemplates}</div>
+          {linkOnly}
+        </>
       )}
     </section>
   );
