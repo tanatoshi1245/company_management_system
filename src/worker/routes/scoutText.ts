@@ -10,6 +10,7 @@ import { AppError } from '../lib/errors';
 import { CompanyIdSchema } from '../../shared/schema/common';
 import { asD1 } from '../d1/db';
 import { AppMetaRepo } from '../d1/appMetaRepo';
+import { requireNotebook } from '../services/notebookAccess';
 
 export const scoutTextRoutes = new Hono<AppEnv>();
 
@@ -19,7 +20,9 @@ const QuerySchema = z.object({ refresh: z.enum(['0', '1']).optional() });
  * NotebookLM 用のスカウト文面データ（1 社分）。直近 1 年の新規スカウトの文面（マスク済み・同じ文面 3 通以上）と実績、受信者の属性の構成、職種の中央値。
  * 読むだけ（書き込みなし）。企業 ID は URL パスからだけ受け取り、マスタに無ければ 404。会員 ID・氏名は返さない（マートに持っていない）。
  * 表 cms_scout_text_templates / cms_scout_text_segments / cms_scout_text_company_occ（+ 企業の情報は cms_company_master）
+ * **見られるのは、変数 NOTEBOOK_ALLOWED_EMAILS に入っている人だけ**（未設定なら誰にも出さない。それ以外の人には 404。services/notebookAccess.ts）
  */
+scoutTextRoutes.use('/companies/:id/scout-text', requireNotebook);
 scoutTextRoutes.get('/companies/:id/scout-text', async (c) => {
   const id = parseParam(c.req.param('id'), CompanyIdSchema);
   const q = parseQuery(c, QuerySchema);

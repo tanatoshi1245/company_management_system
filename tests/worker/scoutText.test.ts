@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import app from '../../src/worker/index';
-import { baseEnv, ctx } from '../helpers/env';
+import { baseEnv, ctx, googleEnv } from '../helpers/env';
+import { sessionCookie } from '../helpers/login';
+import type { Env } from '../../src/worker/env';
 import { installFakeCache, uninstallFakeCache } from '../helpers/fakeCache';
 import { SCOUT_TEXT_MAX_TEMPLATES, ScoutTextResponseSchema } from '../../src/shared/schema/scoutText';
 import { STAGED_SCOUT_TEXT_MARTS, toStagingScript, toStagingSql } from '../../src/shared/marts';
@@ -9,9 +11,27 @@ import { scoutTextCompanyOccQuery, scoutTextSegmentsQuery, scoutTextTemplatesQue
 import { parseTop } from '../../src/worker/services/scoutTextService';
 
 describe('/api/companies/:id/scout-text（モック）', () => {
-  beforeAll(() => installFakeCache());
+  // 見られるのは、変数 NOTEBOOK_ALLOWED_EMAILS の人だけ（Google ログインで確かめたメール）
+  const env: Env = { ...googleEnv, NOTEBOOK_ALLOWED_EMAILS: 'cs@daijob.com' };
+  let cookie: string;
+  beforeAll(async () => {
+    installFakeCache();
+    cookie = await sessionCookie('cs@daijob.com');
+  });
   afterAll(() => uninstallFakeCache());
-  const get = (path: string) => app.fetch(new Request(`http://x/api/companies/${path}`), baseEnv, ctx);
+  const get = (path: string, e: Env = env, c: string = cookie) => app.fetch(new Request(`http://x/api/companies/${path}`, { headers: { cookie: c } }), e, ctx);
+
+  it('見られる人でなければ 404（文面も企業の情報も返さない）。未設定なら誰にも出さない。Google ログインなし（モックの仮の利用者）にも出さない', async () => {
+    const other = await sessionCookie('other@daijob.com');
+    const denied = await get('1001/scout-text', env, other);
+    expect(denied.status).toBe(404);
+    expect(await denied.text()).not.toContain('templates');
+    for (const v of [undefined, '', '  ']) expect((await get('1001/scout-text', { ...env, NOTEBOOK_ALLOWED_EMAILS: v })).status).toBe(404);
+    expect((await app.fetch(new Request('http://x/api/companies/1001/scout-text'), { ...baseEnv, NOTEBOOK_ALLOWED_EMAILS: 'cs@daijob.com,preview@daijob.com' }, ctx)).status).toBe(404);
+    // ドメインで書けば、そのドメインの全員に出せる
+    // （別の企業で確かめる。下のテストが 1001 の 1 回目 = キャッシュなし を見るため）
+    expect((await get('1002/scout-text', { ...env, NOTEBOOK_ALLOWED_EMAILS: '@daijob.com' }, other)).status).toBe(200);
+  });
 
   it('存在する企業: 企業の情報・期間・職種別の実績・文面（送信の多い順）と 文面 × 職種 の内訳。2 回目はキャッシュ', async () => {
     const res = await get('1001/scout-text');

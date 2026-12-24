@@ -119,7 +119,7 @@ tests/                vitest（worker / shared / app / repo）。helpers/fakeD1.
 | GET / PUT /api/settings/plan-defaults | session / verified | プラン別の既定目標 |
 | GET /api/scout-unused?month= | session | その月の登録（D1）とシート取込の記録 |
 | GET /api/scout-unused/stats | session | ダッシュボード用の集計（月 × 理由 × CS 担当 × 企業種別 × 契約プラン の企業数。マート `cms_scout_unused_monthly` + D1 の最新の登録。2026-11-30〜） |
-| GET /api/companies/:id/scout-text?refresh= | session | NotebookLM に読み込ませるスカウト文面データ（企業の情報・職種別の実績と職種の中央値・文面ごとの件名 / 本文（マスク済み）/ 実績・文面 × 受信者の職種 の属性の構成。直近 1 年・送信の多い順に最大 50 文面。表 `cms_scout_text_*`。2026-12-23〜。**テスト環境まで**） |
+| GET /api/companies/:id/scout-text?refresh= | session | NotebookLM に読み込ませるスカウト文面データ（企業の情報・職種別の実績と職種の中央値・文面ごとの件名 / 本文（マスク済み）/ 実績・文面 × 受信者の職種 の属性の構成。直近 1 年・送信の多い順に最大 50 文面。表 `cms_scout_text_*`。2026-12-23〜。**テスト環境まで**） **見られるのは Worker の変数 `NOTEBOOK_ALLOWED_EMAILS` の人だけ**（未設定なら誰にも出ない。ほかの人には 404。`services/notebookAccess.ts` の `requireNotebook`。2026-12-24） |
 | PUT / DELETE /api/scout-unused/:companyId/:month、POST /api/scout-unused/sync | verified + 同一オリジン | スカウト未利用の理由・補足の登録・削除（D1 + 監査ログを 1 batch → BigQuery MERGE）、未反映の再同期 |
 | GET /api/companies/:id/cs-deck/:month/:scene | session | 月次レポートの、保存した入力（D1 `cs_decks`。企業 × 対象月 × 場面（`regular` / `renewal`）。無ければ `input: null`。古い版の行は読み替える）。出していない環境では 404 |
 | PUT /api/companies/:id/cs-deck/:month/:scene | verified + 同一オリジン | 月次レポートの入力の保存（`CsDeckInput` v2。zod strict・企業の確認・監査ログと同じ batch） |

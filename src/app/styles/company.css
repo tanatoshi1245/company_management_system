@@ -37,12 +37,16 @@
 @media (max-width: 700px) { .stat-grid.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .stat-grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .stat-grid.six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* ヘッダのすぐ下の、外へのリンクの行: NotebookLM のノートブック（別タブ）と、月次レポート（出している環境だけ） */
+/* ヘッダのすぐ下の、リンクの行: 月次レポートの入口（出している環境だけ）。CompanyLinks */
 .co-links-wrap { margin: calc(var(--s2) * -1) 0 var(--s2); }
 .co-links { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--fs-12); }
 .co-links a { color: var(--link); }
-.co-links .co-nb-open { font-weight: 600; }
-.co-nb-form { margin-top: var(--s2); margin-left: auto; max-width: 560px; display: grid; gap: var(--s2); }
+/* 「NotebookLM で開く」と、企業ごとの URL の登録（NotebookLink。スカウト文面データのパネルの、コピーのボタンの隣）。
+   外側は display: contents = 親の行（.scout-text-actions）に、リンク・ボタンがそのまま並ぶ。入力欄は、行のいちばん下に折り返して出す（.nb-break） */
+.nb-link { display: contents; }
+.nb-link a.nb-open { text-decoration: none; font-weight: 600; color: var(--dj-navy); }
+.nb-break { order: 9; flex: 0 0 100%; height: 0; }
+.co-nb-form { order: 10; flex: 0 1 560px; min-width: 0; display: grid; gap: var(--s2); }
 .co-nb-form .field .ctl { width: 100%; min-width: 0; }
 .co-nb-hint { margin: 0; font-size: var(--fs-11); color: var(--ink-soft); }
 .co-nb-error { margin: 0; font-size: var(--fs-12); color: var(--bad); }
