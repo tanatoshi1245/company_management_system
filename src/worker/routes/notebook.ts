@@ -9,8 +9,7 @@ import { NotebookRepo, type NotebookSaved } from '../d1/notebookRepo';
 import { CompanyIdSchema } from '../../shared/schema/common';
 import { NotebookInputSchema, type NotebookResponse } from '../../shared/schema/notebook';
 import { actorOf, assertCompanyExists, clientOf, requireDb } from '../services/writeContext';
-import { AppError } from '../lib/errors';
-import { defaultNotebookUrl, notebookAllowed } from '../services/notebookAccess';
+import { defaultNotebookUrl, requireNotebook } from '../services/notebookAccess';
 
 /**
  * 企業ごとの NotebookLM のノートブックへのリンク（企業詳細の「NotebookLM で開く」）。
@@ -24,10 +23,7 @@ export const notebookRoutes = new Hono<AppEnv>();
 
 const toBody = (id: string, s: NotebookSaved | null, defaultUrl: string | null, registrable = true): NotebookResponse => ({ companyId: id, url: s?.url ?? null, defaultUrl, registrable, updatedBy: s?.updatedBy ?? null, updatedAt: s?.updatedAt ?? null });
 
-notebookRoutes.use('/companies/:id/notebook', async (c, next) => {
-  if (!notebookAllowed(c.env, c.get('identity'))) throw new AppError('notFound', 404, 'not found');
-  await next();
-});
+notebookRoutes.use('/companies/:id/notebook', requireNotebook);
 
 notebookRoutes.get('/companies/:id/notebook', async (c) => {
   const id = parseParam(c.req.param('id'), CompanyIdSchema);

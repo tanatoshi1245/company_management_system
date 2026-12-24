@@ -37,12 +37,16 @@
 @media (max-width: 700px) { .stat-grid.five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .stat-grid.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .stat-grid.six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* ヘッダのすぐ下の、外へのリンクの行: NotebookLM のノートブック（別タブ）と、月次レポート（出している環境だけ） */
+/* ヘッダのすぐ下の、リンクの行: 月次レポートの入口（出している環境だけ）。CompanyLinks */
 .co-links-wrap { margin: calc(var(--s2) * -1) 0 var(--s2); }
 .co-links { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--fs-12); }
 .co-links a { color: var(--link); }
-.co-links .co-nb-open { font-weight: 600; }
-.co-nb-form { margin-top: var(--s2); margin-left: auto; max-width: 560px; display: grid; gap: var(--s2); }
+/* 「NotebookLM で開く」と、企業ごとの URL の登録（NotebookLink。スカウト文面データのパネルの、コピーのボタンの隣）。
+   外側は display: contents = 親の行（.scout-text-actions）に、リンク・ボタンがそのまま並ぶ。入力欄は、行のいちばん下に折り返して出す（.nb-break） */
+.nb-link { display: contents; }
+.nb-link a.nb-open { text-decoration: none; font-weight: 600; color: var(--dj-navy); }
+.nb-break { order: 9; flex: 0 0 100%; height: 0; }
+.co-nb-form { order: 10; flex: 0 1 560px; min-width: 0; display: grid; gap: var(--s2); }
 .co-nb-form .field .ctl { width: 100%; min-width: 0; }
 .co-nb-hint { margin: 0; font-size: var(--fs-11); color: var(--ink-soft); }
 .co-nb-error { margin: 0; font-size: var(--fs-12); color: var(--bad); }
@@ -150,3 +154,15 @@ dl.kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .card-head .segmented { margin-left: auto; }
 /* スカウト未利用のダッシュボード: 最多の理由のタイルは文字なので小さめにして折り返す */
 .stat .v.top-reason { font-size: var(--fs-14); white-space: normal; line-height: 1.35; padding-top: 3px; }
+
+/* NotebookLM 用のスカウト文面データ（ScoutTextPanel） */
+.scout-text-steps { margin: 0 0 var(--s3); padding-left: 1.5em; color: var(--ink-soft); font-size: var(--fs-12); line-height: 1.7; }
+.scout-text-presets { margin-bottom: var(--s2); }
+.scout-text-presets .chip { padding: 3px 10px; font-size: var(--fs-11); }
+table.data.scout-text td.subject { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.data.scout-text tbody tr[aria-selected='true'] { background: var(--dj-gold-pale); }
+table.data.scout-text .badge + .badge { margin-left: 4px; }
+.scout-text-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 var(--s2); }
+.scout-text-flash { color: var(--good); }
+.scout-text-flash.error { color: var(--bad); }
+textarea.scout-text-preview { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); line-height: 1.6; resize: vertical; background: var(--surface-low); }
