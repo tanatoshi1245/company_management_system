@@ -1,0 +1,31 @@
+import type { Env } from '../env';
+import type { Identity } from '../auth/middleware';
+import { emailDomain, parseAllowList } from '../auth/allowlist';
+import { normalizeNotebookUrl } from '../../shared/schema/notebook';
+
+/**
+ * NotebookLM のリンクを見られる・登録できる人か（2026-12-24 ユーザー指示: 見られる人を絞る）。
+ *   - Google ログインで確かめた本人で、メールアドレスが NOTEBOOK_ALLOWED_EMAILS に入っている人だけ
+ *   - **未設定なら、誰にも出さない**（アプリの許可リストは「空なら全員」だが、こちらは逆。設定し忘れで全員に出ないように）
+ *   - `@daijob.com` のようにドメインを書けば、そのドメインの全員に出せる（広げるときは、変数を書き換えるだけ）
+ * 画面で隠すだけにせず、API（/api/companies/:id/notebook）もこの判定で 404 を返す。
+ */
+export function notebookAllowed(env: Pick<Env, 'NOTEBOOK_ALLOWED_EMAILS'>, identity: Pick<Identity, 'email' | 'verified'> | null): boolean {
+  if (!identity?.verified) return false;
+  const allow = parseAllowList(env.NOTEBOOK_ALLOWED_EMAILS);
+  if (!allow.restricted) return false;
+  const e = identity.email.trim().toLowerCase();
+  return allow.emails.has(e) || allow.domains.has(emailDomain(e));
+}
+
+/** 何人（何件）に出す設定か。/api/health 用（値は出さない） */
+export function notebookAllowCount(env: Pick<Env, 'NOTEBOOK_ALLOWED_EMAILS'>): number {
+  const allow = parseAllowList(env.NOTEBOOK_ALLOWED_EMAILS);
+  return allow.emails.size + allow.domains.size;
+}
+
+/** 共通のノートブックの URL（変数 NOTEBOOK_URL）。ノートブックの URL の形でなければ、無いものとして扱う */
+export function defaultNotebookUrl(env: Pick<Env, 'NOTEBOOK_URL'>): string | null {
+  const raw = (env.NOTEBOOK_URL ?? '').trim();
+  return raw ? normalizeNotebookUrl(raw) : null;
+}

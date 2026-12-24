@@ -35,6 +35,13 @@ export interface Env {
    * 'staging' のときは BigQuery への書き込み（スカウト未利用の MERGE）もしない（D1 にだけ保存する）
    */
   MART_ENV?: string;
+  /**
+   * NotebookLM のリンク（企業詳細の「NotebookLM で開く」）を見られる・登録できる人（カンマ・空白区切りのメールアドレス。`@daijob.com` のようにドメインも書ける）。
+   * **未設定なら、誰にも出さない**（src/worker/services/notebookAccess.ts）。メールアドレスはリポジトリに書かず、Worker の変数 / Secret に置く
+   */
+  NOTEBOOK_ALLOWED_EMAILS?: string;
+  /** 共通のノートブックの URL（企業に登録が無いときに開く。https://notebook.google.com/notebook/<ID> の形だけ）。未設定なら、登録のある企業だけリンクが出る */
+  NOTEBOOK_URL?: string;
 }
 
 export function isMock(env: Env): boolean {

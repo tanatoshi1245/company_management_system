@@ -13,6 +13,8 @@ export const MeResponseSchema = z.object({
   /** D1 の担当上書きでこの人が担当になっている企業 ID */
   overrideCompanyIds: z.array(z.string()),
   canEdit: z.boolean(),
+  /** NotebookLM のリンク（企業詳細）を見られる人か（Worker の変数 NOTEBOOK_ALLOWED_EMAILS。未設定なら全員 false） */
+  notebook: z.boolean().default(false),
   loginUrl: z.string().optional(),
   logoutUrl: z.string().optional(),
 });
@@ -65,5 +67,7 @@ export interface HealthResponse {
   allowedDomains: string[];
   allowedEmailsCount: number;
   dataVersion: number;
+  /** NotebookLM のリンク: 共通の URL（NOTEBOOK_URL）が正しい形で設定されているか、見られる人の設定の件数（0 = 誰にも出ない）。値は出さない */
+  notebook: { urlConfigured: boolean; allowCount: number };
 }
 type AuthMode = z.infer<typeof AuthModeSchema>;

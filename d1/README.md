@@ -19,6 +19,7 @@ BQ のデータは持たない。目標（company_targets）・企業設定（co
 | company_targets | PUT/DELETE `/api/companies/:id/targets/:month`, POST `…/copy`, POST `/api/targets/bulk-defaults` | `src/worker/d1/targetsRepo.ts` |
 | company_settings | PUT `/api/companies/:id/settings` | `settingsRepo.ts` |
 | scout_unused_entries | PUT / DELETE `/api/scout-unused/:companyId/:month`、POST `/api/scout-unused/sync` | `scoutUnusedRepo.ts` |
+| company_notebooks（`0009_company_notebooks.sql` + `0010_company_notebooks_host.sql`。企業ごとの NotebookLM のノートブックへのリンク。企業で 1 行。url は `https://notebooklm.google.com/notebook/…` か `https://notebook.google.com/notebook/…` の形だけ。共通のノートブック（変数 `NOTEBOOK_URL`）は D1 に置かない） | PUT / DELETE `/api/companies/:id/notebook` | `src/worker/d1/notebookRepo.ts` |
 | plan_target_defaults | PUT `/api/settings/plan-defaults` | `planDefaultsRepo.ts` |
 | audit_log | 上記すべて（本体と同じ `db.batch()`） | `auditRepo.ts` |
 | app_meta | POST `/api/admin/cache/bump` | `appMetaRepo.ts` |
