@@ -52,6 +52,8 @@ interface Store {
   reads: number;
   /** スカウト文面データの API を呼んだ回数 */
   textReads: number;
+  /** スカウト文面データの API を呼んだ URL（期間・アカウントの確認用） */
+  textUrls: string[];
 }
 
 function installFetch(f: F, s: Store) {
@@ -77,11 +79,14 @@ function installFetch(f: F, s: Store) {
       const u = s.notebooks.get(nb[1]) ?? null;
       return Response.json({ companyId: nb[1], url: u, defaultUrl: s.shared, registrable: s.registrable, updatedBy: u ? VIEWER : null, updatedAt: u ? '2026-12-01T03:00:00.000Z' : null });
     }
-    const st = url.match(/^\/api\/companies\/(\d+)\/scout-text$/);
+    const st = url.match(/^\/api\/companies\/(\d+)\/scout-text\?(.*)$/);
     if (st) {
       s.textReads += 1;
+      s.textUrls.push(url);
       if (!s.allowed) return Response.json({ error: 'nf', code: 'notFound' }, { status: 404 });
-      const body = await loadScoutText(f.client, st[1]);
+      // 企業詳細で選んでいる期間・アカウントが付いてくる
+      const q = new URLSearchParams(st[2]);
+      const body = await loadScoutText(f.client, st[1], { period: { from: q.get('from') ?? '', to: q.get('to') ?? '' }, account: q.get('account') });
       if (body) return Response.json(body);
     }
     const sub = url.match(/^\/api\/companies\/(\d+)\/(attributes|jobs)\?(.*)$/);
@@ -106,7 +111,7 @@ describe('企業詳細・スカウトの実績タブ: NotebookLM の連携（文
     clearResourceCache();
     setLang('ja');
     f = await fixtures();
-    s = { notebooks: new Map(), sends: [], canEdit: true, csDeck: false, failRead: false, allowed: true, shared: null, registrable: true, reads: 0, textReads: 0 };
+    s = { notebooks: new Map(), sends: [], canEdit: true, csDeck: false, failRead: false, allowed: true, shared: null, registrable: true, reads: 0, textReads: 0, textUrls: [] };
     installFetch(f, s);
   });
   afterEach(() => {
@@ -182,8 +187,9 @@ describe('企業詳細・スカウトの実績タブ: NotebookLM の連携（文
     s.failRead = true;
     s.csDeck = true;
     await openPage();
+    // 文面データの取得が終わってから出る（パネルは、取得中は枠だけ）
+    await waitFor(() => expect(screen.getByTestId('scout-text').textContent).toContain('NotebookLM のリンクを登録'));
     expect(screen.queryByTestId('notebook-open')).toBeNull();
-    expect(screen.getByTestId('scout-text').textContent).toContain('NotebookLM のリンクを登録');
     // 月次レポートの入口は、ヘッダのすぐ下の行のまま
     expect(document.querySelector(`.co-links a[href="/cs-deck?company=${f.co.id}"]`)?.textContent).toBe('月次レポートを作る');
   });
@@ -216,6 +222,45 @@ describe('企業詳細・スカウトの実績タブ: NotebookLM の連携（文
     expect(screen.queryByTestId('scout-text')).toBeNull();
     expect(s.reads).toBe(0);
     expect(s.textReads).toBe(0);
+  });
+
+  it('文面データは、企業詳細で選んでいる期間（送信日）を付けて取りに行く: 月別 = 開始月の 1 日〜終了月の末日（当月はデータのある日まで）。期間を変えると取り直す', async () => {
+    await openPage();
+    // 既定の期間（月別）
+    await waitFor(() => expect(s.textUrls.length).toBeGreaterThan(0));
+    const first = s.textUrls[0].match(/^\/api\/companies\/(\d+)\/scout-text\?from=(\d{4}-\d{2})-01&to=(\d{4}-\d{2})-(\d{2})$/);
+    expect(first).toBeTruthy();
+    expect(first![1]).toBe(f.co.id);
+    expect(first![3]).toBe(f.meta.month);
+    // 当月は月末まで行かず、データのある日まで
+    expect(`${first![3]}-${first![4]}` <= addDays(todayJst(), 0)).toBe(true);
+    cleanup();
+    clearResourceCache();
+    s.textUrls = [];
+    // 前月の 1 か月だけを選ぶ → 前月の 1 日〜末日
+    const prev = monthOf(addDays(`${f.meta.month}-01`, -1));
+    const end = addDays(`${f.meta.month}-01`, -1);
+    await openPage(`/companies/${f.co.id}?tab=scout&from=${prev}&to=${prev}`);
+    await waitFor(() => expect(s.textUrls).toContain(`/api/companies/${f.co.id}/scout-text?from=${prev}-01&to=${end}`));
+    expect(s.textUrls.every((u) => u.includes(`from=${prev}-01&to=${end}`))).toBe(true);
+  });
+
+  it('文面データは、企業詳細で選んでいるアカウント（直接 / 紹介 / 派遣）も付けて取りに行く。アカウントを選んでいなければ付けない', async () => {
+    // 2 つのアカウントを運用している企業
+    const co = f.board.companies.find((c) => c.accountTypes.length === 2)!;
+    expect(co).toBeTruthy();
+    const acc = co.accountTypes[1];
+    await openPage(`/companies/${co.id}?tab=scout&account=${encodeURIComponent(acc)}`);
+    await waitFor(() => expect(s.textUrls.length).toBeGreaterThan(0));
+    expect(s.textUrls.every((u) => u.startsWith(`/api/companies/${co.id}/scout-text?from=`) && u.endsWith(`&account=${encodeURIComponent(acc)}`))).toBe(true);
+    // 見出しの横にも、アカウントの添え書きが出る
+    await waitFor(() => expect(screen.getByTestId('scout-text').querySelector('.card-head .lead')?.textContent).toContain(`（${acc}`));
+    cleanup();
+    clearResourceCache();
+    s.textUrls = [];
+    await openPage(`/companies/${co.id}?tab=scout`);
+    await waitFor(() => expect(s.textUrls.length).toBeGreaterThan(0));
+    expect(s.textUrls.some((u) => u.includes('account='))).toBe(false);
   });
 
   it('共通のノートブック: 企業に登録が無ければ共通のノートブックを開く。企業用のリンクを登録するとそちらを開き、削除すると共通に戻る', async () => {

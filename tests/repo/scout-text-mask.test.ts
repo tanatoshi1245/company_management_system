@@ -49,6 +49,17 @@ describe('bq/scout_text: mask_text', () => {
     expect(maskText('田中さん\nはじめまして')).toBe('〇〇さん\nはじめまして');
     expect(maskText('Dear Taro Yamada,\nI saw your profile, Taro Yamada.')).toBe('Dear Candidate,\nI saw your profile, Candidate.');
     expect(maskText('Hi Maria-san,\nHello')).toBe('Hi Candidate-san,\nHello');
+    // 英字の氏名は 4 語まで（ミドルネームのある氏名。2026-12-25。それまでは 2 語までで、3 語の氏名が残っていた）
+    expect(maskText('Taro Jiro Yamada様\n\nTaro Jiro Yamada様のご経歴を拝見しました。')).toBe('〇〇様\n\n〇〇様のご経歴を拝見しました。');
+    expect(maskText('Maria Luisa De Santos 様\nはじめまして')).toBe('〇〇様\nはじめまして');
+    expect(maskText('Christopher Alexander-Montgomery さん\nはじめまして')).toBe('〇〇さん\nはじめまして');
+    // 英語のあいさつで始まる行（Hi Candidate-san, など）は、英語の宛名の規則に任せる（あいさつごと伏せない）
+    expect(maskText('Hi Candidate-san,\nbody')).toBe('Hi Candidate-san,\nbody');
+    expect(maskText('Hello Candidate-san\nbody')).toBe('Hello Candidate-san\nbody');
+    expect(maskText('Dear Taro Yamada-san,\nbody')).toBe('Dear Candidate-san,\nbody');
+    // 5 語以上・英字でない 3 語以上は、氏名の形ではないので触らない
+    expect(maskText('One Two Three Four Five様\n本文')).toBe('One Two Three Four Five様\n本文');
+    expect(maskText('海外 営業 経験者 様\n本文')).toBe('海外 営業 経験者 様\n本文');
     // 3 行目以降の「〜様」は宛名として扱わない
     expect(maskText('はじめまして。\n採用担当です。\n佐藤様')).toBe('はじめまして。\n採用担当です。\n佐藤様');
   });

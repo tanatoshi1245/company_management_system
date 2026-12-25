@@ -29,8 +29,9 @@ function maskText(b) {
       if (Array.from(en).length >= 3) lines = lines.map(function (l) { return l.split(en).join('Candidate'); });
       continue;
     }
-    m = ln.match(/^(\s*)([^\s、。,.！!]{1,12}(?:[ 　][^\s、。,.！!]{1,8})?)\s?(様|さま|さん|-san)([、,。\s]*)$/u);
-    if (m && !GEN_JA.test(m[2])) {
+    // 宛名の形: 2 語まで（姓 名）。英字の氏名は 4 語まで・1 語 20 字まで（ミドルネームのある氏名・長い姓。2026-12-25 に追加）
+    m = ln.match(/^(\s*)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\-'.]{0,19}(?:[ 　][A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\-'.]{0,19}){1,3}|[^\s、。,.！!]{1,12}(?:[ 　][^\s、。,.！!]{1,8})?)\s?(様|さま|さん|-san)([、,。\s]*)$/u);
+    if (m && !GEN_JA.test(m[2]) && !/^(?:dear|hello|hi|hey)\s/i.test(m[2])) {
       var ja = m[2].trim();
       lines[i] = m[1] + '〇〇' + m[3] + m[4];
       if (Array.from(ja).length >= 2) lines = lines.map(function (l) { return l.split(ja).join('〇〇'); });

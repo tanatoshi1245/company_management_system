@@ -54,7 +54,7 @@ const stateOf = (r: { data: unknown; error: Error | null; refreshing: boolean })
 /**
  * 企業詳細: ヘッダ（契約期間・契約残・最終ログインのカード）→ 絞り込みパネル（期間の粒度 月別 / 週別 / 日別・期間・アカウント種別。位置は固定で、スクロールしても上に残る）→ タブ（求人の実績 / スカウトの実績 / 選考状況）。
  * 求人の実績タブ: 実績カード → 閲覧と応募の推移 → 誰が求人を見ているか（閲覧 / 応募）→ 求人ごとの表（求人フィルタ・掲載中のみ。選ぶと同じタブと選考状況がその求人の分に）。
- * スカウトの実績タブ: 実績カード → 送信と興味あり返信の推移 → 誰にスカウトを送っているか（送信 / 興味あり）→ スカウト未利用状況 → NotebookLM 用のスカウト文面データ（ScoutTextPanel）。
+ * スカウトの実績タブ: 実績カード → 送信と興味あり返信の推移 → 誰にスカウトを送っているか（送信 / 興味あり）→ スカウト未利用状況 → NotebookLM 用のスカウト文面データ（ScoutTextPanel。選んでいる期間・アカウントに送った文面だけ）。
  * 選考状況タブ: 面接調整中 → 採用 の 6 枚。
  * 月別: 詳細本体は period の終了月（to）で取得し、期間・アカウント・求人の切替は再取得せずにブラウザで計算する（属性の内訳と求人の表だけ別 API）。
  * 週別 / 日別（2026-11-30〜）: 期間は日付（dfrom〜dto）。カードと推移は /series（日次マート）、属性と求人の表は同じ API に日付を渡す。
@@ -198,7 +198,8 @@ export default function CompanyPage({ params }: PageProps) {
           </div>
           <ScoutUnusedPanel rows={d.scoutUnused} />
           {/* NotebookLM の連携（文面データ +「NotebookLM で開く」）は、見られる人にだけ（/api/me の notebook = Worker の変数 NOTEBOOK_ALLOWED_EMAILS）。ほかの人には API も 404 */}
-          {me?.notebook ? <ScoutTextPanel companyId={id} canEdit={Boolean(me.canEdit)} /> : null}
+          {/* 一覧に出す文面は、上で選んでいる期間（月別 = 開始月の 1 日〜終了月の末日、週別 / 日別 = その日付）とアカウントに送ったものだけ（2026-12-25 ユーザー指示） */}
+          {me?.notebook ? <ScoutTextPanel companyId={id} canEdit={Boolean(me.canEdit)} from={sel.dfrom} to={sel.dto} account={sel.account} range={range} accountNote={accountNote} /> : null}
         </div>
       ) : (
         <div key="selection" className="stack" role="tabpanel" id="co-panel-selection" aria-labelledby="co-tab-selection">

@@ -12,7 +12,7 @@ import { companyLoginQuery } from '../src/worker/sql/companyLogin';
 import { industryBenchmarkQuery } from '../src/worker/sql/industryBenchmark';
 import { applicationCohortQuery, benchSeriesQuery, companyAccountMonthlyQuery, companyDailyQuery, companyJobDailyQuery, companyJobMonthlyQuery, companyJobsDailyQuery, companyJobsQuery, companyLoginByIdQuery, companyMasterByIdQuery, companyMonthlyByIdQuery, dailyUsageQuery, memberAttributesDailyQuery, memberAttributesQuery, scoutCohortQuery } from '../src/worker/sql/companyDetail';
 import { companyOwnersQuery, scoutUnusedByMonthQuery, scoutUnusedStatsQuery } from '../src/worker/sql/scoutUnused';
-import { scoutTextCompanyOccQuery, scoutTextSegmentsQuery, scoutTextTemplatesQuery } from '../src/worker/sql/scoutText';
+import { scoutTextCompanyOccQuery, scoutTextTemplatesQuery } from '../src/worker/sql/scoutText';
 import { SCOUT_TEXT_MAX_TEMPLATES } from '../src/shared/schema/scoutText';
 import { martEnvOf } from '../src/shared/marts';
 import { addDays, addMonths, monthOf, todayJst } from '../src/shared/calendar/periods';
@@ -53,9 +53,8 @@ const queries = [
   scoutUnusedByMonthQuery(addMonths(month, -1)),
   scoutUnusedStatsQuery(),
   companyOwnersQuery(),
-  // NotebookLM 用のスカウト文面データ（bq/scout_text/scheduled_query.sql の 3 表）
-  scoutTextTemplatesQuery(sampleId, SCOUT_TEXT_MAX_TEMPLATES),
-  scoutTextSegmentsQuery(sampleId, SCOUT_TEXT_MAX_TEMPLATES),
+  // NotebookLM 用のスカウト文面データ（bq/scout_text/scheduled_query.sql の表。期間 = 送信日）
+  scoutTextTemplatesQuery(sampleId, addDays(today, -30), today, null, SCOUT_TEXT_MAX_TEMPLATES),
   scoutTextCompanyOccQuery(sampleId),
 ];
 const BUDGET = 10 * 1024 ** 2;

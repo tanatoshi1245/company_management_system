@@ -4,7 +4,7 @@ import { todayJst } from '../../../shared/calendar/periods';
 import { mockCompanyLogin, mockCompanyMaster, mockCompanyMonthly, mockIndustryBenchmark } from './board';
 import { mockApplicationCohort, mockBenchSeries, mockCompanyAccountMonthlyOne, mockCompanyDaily, mockCompanyJobDailyOne, mockCompanyJobMonthlyOne, mockCompanyJobs, mockCompanyJobsDaily, mockCompanyOwners, mockCompanyLoginOne, mockMemberAttributesDaily, mockScoutUnusedStats, mockCompanyMasterOne, mockCompanyMonthlyOne, mockDailyUsage, mockMemberAttributes, mockScoutCohort } from './company';
 
-import { mockScoutTextCompanyOcc, mockScoutTextSegments, mockScoutTextTemplates } from './scoutText';
+import { mockScoutTextCompanyOcc, mockScoutTextTemplates } from './scoutText';
 
 export function paramValue(q: BuiltQuery, name: string): string | null {
   const v = q.params.find((x) => x.name === name)?.parameterValue.value;
@@ -64,9 +64,7 @@ export function mockRows(q: BuiltQuery): Row[] {
     case 'company_owners':
       return mockCompanyOwners();
     case 'scout_text_templates':
-      return mockScoutTextTemplates(paramValue(q, 'id') ?? '', Number(paramValue(q, 'limit') ?? '50'));
-    case 'scout_text_segments':
-      return mockScoutTextSegments(paramValue(q, 'id') ?? '', Number(paramValue(q, 'limit') ?? '50'));
+      return mockScoutTextTemplates(paramValue(q, 'id') ?? '', paramValue(q, 'from') ?? '0001-01-01', paramValue(q, 'to') ?? '9999-12-31', paramValue(q, 'account'), Number(paramValue(q, 'limit') ?? '50'));
     case 'scout_text_company_occ':
       return mockScoutTextCompanyOcc(paramValue(q, 'id') ?? '');
     case 'bench_series':

@@ -157,12 +157,24 @@ dl.kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* NotebookLM 用のスカウト文面データ（ScoutTextPanel） */
 .scout-text-steps { margin: 0 0 var(--s3); padding-left: 1.5em; color: var(--ink-soft); font-size: var(--fs-12); line-height: 1.7; }
-.scout-text-presets { margin-bottom: var(--s2); }
-.scout-text-presets .chip { padding: 3px 10px; font-size: var(--fs-11); }
 table.data.scout-text td.subject { max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-table.data.scout-text tbody tr[aria-selected='true'] { background: var(--dj-gold-pale); }
+table.data.scout-text tbody tr { cursor: pointer; }
+table.data.scout-text tbody tr[data-selected='true'] { background: var(--dj-gold-pale); }
+/* 文面の多い企業でも、コピーのボタンが遠くならないよう、表の中をスクロールする（約 10 行ぶん。見出しの行は残す） */
+.scout-text-wrap { max-height: 372px; overflow-y: auto; border-bottom: 1px solid var(--rule); }
+.scout-text-wrap table.data thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+/* 2 回に分けて貼るとき: 1 回目・2 回目を縦に並べる */
+/* 貼る文面の欄のすぐ上の 1 行（数字が直近 1 年の合計であること） */
+.scout-text-year-note { margin: var(--s2) 0 4px; }
+/* 目安を超えた文面の次の手（2 回に分けてコピー）。主のボタンの行の下 */
+.scout-text-split { margin: var(--s2) 0; }
+.scout-text-split-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.scout-text-parts { display: grid; gap: var(--s3); margin-top: var(--s2); }
+.scout-text-parts label { display: grid; gap: 4px; }
 table.data.scout-text .badge + .badge { margin-left: 4px; }
 .scout-text-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 var(--s2); }
 .scout-text-flash { color: var(--good); }
 .scout-text-flash.error { color: var(--bad); }
+/* 期間の断り・文字数の注意は、パネルの中の 1 行として出す（上下に少し空ける） */
+.scout-text-card .notice { margin: var(--s2) 0; }
 textarea.scout-text-preview { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-12); line-height: 1.6; resize: vertical; background: var(--surface-low); }
