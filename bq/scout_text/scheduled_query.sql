@@ -4,8 +4,9 @@
 --   スケジュール: 週 1 回（月曜 23:20 UTC = 火曜 08:20 JST。cms_marts 日次更新 07:45 JST の後。cms_company_master を読むため）
 --   宛先テーブル: なし（スクリプト内で CREATE OR REPLACE。全件差し替えなので再実行は冪等）
 --   作る表: cms_scout_text_templates（企業 × 文面）/ cms_scout_text_segments（企業 × 文面 × 受信者の最終経験職種（大））/ cms_scout_text_company_occ（企業 × 職種（大）+ 職種の中央値）
+--           / cms_scout_text_daily（企業 × 文面 × 送信日 × 職種（大）× アカウント種別。企業詳細で選んでいる期間・アカウントで文面を絞るため。2026-12-25〜）
 --   スキャン: 約 19.3 GB/回（messages の subject・body を 1 回 = 約 18.9 GB。messages はパーティションが無いので毎回全件）。bq/README.md に記録
---   失敗時: 3 表は最後にまとめて作り直すので、途中で失敗すれば前回の表がそのまま残る（失敗の通知はスケジュールドクエリのメール通知）
+--   失敗時: 4 表は最後にまとめて作り直すので、途中で失敗すれば前回の表がそのまま残る（失敗の通知はスケジュールドクエリのメール通知）
 --   定義は claude_analysis の 20261223_直接採用_職種別返信率中央値以上企業_新規スカウト（NotebookLM のソース）に合わせる。違いは bq/scout_text/README.md
 --   テスト環境: npm run scout-text:staging-sql でテスト用の SQL（cms_stg_scout_text_* に作り、cms_stg_company_master を読む）を作る
 -- 変更時の注意: Worker 側の読み取り SQL（src/worker/sql/scoutText.ts）と zod スキーマ（src/shared/schema/scoutText.ts）を合わせ、SCOUT_TEXT_VERSION を +1 する
@@ -45,8 +46,9 @@ function maskText(b) {
       if (Array.from(en).length >= 3) lines = lines.map(function (l) { return l.split(en).join('Candidate'); });
       continue;
     }
-    m = ln.match(/^(\s*)([^\s、。,.！!]{1,12}(?:[ 　][^\s、。,.！!]{1,8})?)\s?(様|さま|さん|-san)([、,。\s]*)$/u);
-    if (m && !GEN_JA.test(m[2])) {
+    // 宛名の形: 2 語まで（姓 名）。英字の氏名は 4 語まで・1 語 20 字まで（ミドルネームのある氏名・長い姓。2026-12-25 に追加）
+    m = ln.match(/^(\s*)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\-'.]{0,19}(?:[ 　][A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\-'.]{0,19}){1,3}|[^\s、。,.！!]{1,12}(?:[ 　][^\s、。,.！!]{1,8})?)\s?(様|さま|さん|-san)([、,。\s]*)$/u);
+    if (m && !GEN_JA.test(m[2]) && !/^(?:dear|hello|hi|hey)\s/i.test(m[2])) {
       var ja = m[2].trim();
       lines[i] = m[1] + '〇〇' + m[3] + m[4];
       if (Array.from(ja).length >= 2) lines = lines.map(function (l) { return l.split(ja).join('〇〇'); });
@@ -59,8 +61,10 @@ return maskText(b);
 -- mask_text:end
 
 -- 01. profile → company（RA 4928 / 14508・RDS 7080 は除外。bq/marts/scheduled_query.sql の 01 と同じ） ------------------
+--   account_type = プロファイルの種別（直接 / 紹介 / 派遣。それ以外は 不明）。企業詳細のアカウントの切替と同じ軸（同 01）
 CREATE TEMP TABLE pcm AS
-SELECT profile_id, company_id
+SELECT profile_id, company_id,
+       CASE company_type WHEN '直接' THEN '直接' WHEN '紹介' THEN '紹介' WHEN '派遣' THEN '派遣' ELSE '不明' END AS account_type
 FROM `bq-hgt.dwh.company_profiles_full`
 WHERE profile_id IS NOT NULL AND company_id IS NOT NULL AND profile_id NOT IN (4928, 14508, 7080)
 QUALIFY ROW_NUMBER() OVER (PARTITION BY profile_id ORDER BY recorded_on DESC NULLS LAST) = 1;
@@ -112,7 +116,7 @@ s0 AS (
   WHERE DATE(sent_at) BETWEEN window_start AND data_date AND profile_id NOT IN (4928, 14508, 7080)
   QUALIFY ROW_NUMBER() OVER (PARTITION BY scout_id ORDER BY recorded_on DESC NULLS LAST) = 1
 )
-SELECT s0.scout_id, s0.member_id, pcm.company_id, co.company_type, co.industry, s0.sent_at, DATE(s0.sent_at) AS sent_date,
+SELECT s0.scout_id, s0.member_id, pcm.company_id, pcm.account_type, co.company_type, co.industry, s0.sent_at, DATE(s0.sent_at) AS sent_date,
        IFNULL(s0.is_auto_scout, FALSE) AS is_auto, fi.scout_id IS NOT NULL AS replied,
        IFNULL(s0.application_status = '11.採用', FALSE) AS hired_status,
        mem.occ_l, mem.occ_m,
@@ -233,7 +237,7 @@ SELECT DISTINCT occ_l, PERCENTILE_CONT(SAFE_DIVIDE(replies, sends), 0.5) OVER (P
 FROM pair
 WHERE company_type = '直接' AND IFNULL(industry, '') != '人材紹介会社' AND sends >= min_pair_sends AND occ_l NOT IN ('(未入力)', '不明');
 
--- 12. 表を作り直す（3 表とも全件差し替え） -----------------------------------------------------------------------------------
+-- 12. 表を作り直す（4 表とも全件差し替え） -----------------------------------------------------------------------------------
 CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_scout_text_templates`
 CLUSTER BY company_id
 OPTIONS (description = '契約企業マネジメントシステム: NotebookLM 用のスカウト文面データ。企業 × 文面（新規スカウトの件名・本文。メールアドレス・電話番号・会員 ID・宛名はマスク済み。同じ文面の送信 3 通以上だけ）と直近 1 年の実績。週 1 回 全件差し替え（bq/scout_text/scheduled_query.sql）') AS
@@ -273,3 +277,16 @@ SELECT p.company_id, p.occ_l, p.sends, p.replies, p.sends_with_text,
        window_start AS window_from, data_date AS window_to, CURRENT_TIMESTAMP() AS refreshed_at
 FROM pair p
 LEFT JOIN bench b USING (occ_l);
+
+-- 文面 × 送信日 × 職種（大）× アカウント種別。企業詳細で選んでいる期間（月別 / 週別 / 日別）・アカウントで送った文面だけを一覧に出し、その期間の送信・興味あり返信を出すための表。
+-- 載せるのは cms_scout_text_templates にある文面だけ（直近 1 年で同じ文面 3 通以上）。文面ごとに全部足すと templates の sends / replies、文面 × 職種 で足すと segments に一致する。
+-- replies は「その日に送ったスカウトのうち、興味あり返信のあったもの」（送信日で数える。返信日ではない）
+CREATE OR REPLACE TABLE `bq-hgt.dwh.cms_scout_text_daily`
+CLUSTER BY company_id
+OPTIONS (description = '契約企業マネジメントシステム: NotebookLM 用のスカウト文面データ。企業 × 文面 × 送信日 × 受信者の最終経験職種（大）× アカウント種別（直接 / 紹介 / 派遣 / 不明）ごとの送信数と興味あり返信のあったスカウト数（送信日で数える。直近 1 年・cms_scout_text_templates にある文面だけ。会員 ID は持たない）。週 1 回 全件差し替え（bq/scout_text/scheduled_query.sql）') AS
+SELECT s.company_id, s.template_key, s.sent_date AS sent_on, s.occ_l, s.account_type,
+       COUNT(*) AS sends, COUNTIF(s.replied) AS replies,
+       CURRENT_TIMESTAMP() AS refreshed_at
+FROM sc_t s
+JOIN tpl USING (company_id, template_key)
+GROUP BY s.company_id, s.template_key, s.sent_date, s.occ_l, s.account_type;

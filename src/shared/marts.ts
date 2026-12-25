@@ -27,7 +27,7 @@ export const STAGED_MARTS = [
  * NotebookLM 用のスカウト文面データの表（bq/scout_text/scheduled_query.sql が週 1 回 全件差し替え）。
  * 日次のスクリプトとは別のスクリプトで作るので STAGED_MARTS とは分けて持つ（テスト環境では同じく cms_stg_* を読む）
  */
-export const STAGED_SCOUT_TEXT_MARTS = ['cms_scout_text_templates', 'cms_scout_text_segments', 'cms_scout_text_company_occ'] as const;
+export const STAGED_SCOUT_TEXT_MARTS = ['cms_scout_text_templates', 'cms_scout_text_segments', 'cms_scout_text_company_occ', 'cms_scout_text_daily'] as const;
 
 export type MartEnv = 'prod' | 'staging';
 
